@@ -309,7 +309,7 @@ public sealed class WindowLayerService : IDisposable
                 _targetPid = 0;
                 _matchKind = MatchKind.WindowOnly;
                 _matchPattern = string.Empty;
-                _displayLabel = "Sempre no Topo";
+                _displayLabel = "Always on Top";
             }
         }
 
@@ -379,7 +379,7 @@ public sealed class WindowLayerService : IDisposable
 
     private static string TrimBrowserSuffix(string title)
     {
-        if (string.IsNullOrWhiteSpace(title)) return "Janela";
+        if (string.IsNullOrWhiteSpace(title)) return "Window";
         string[] suffixes =
         {
             " - Google Chrome",

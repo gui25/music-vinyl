@@ -97,8 +97,8 @@ All 12 built-in themes live in [`electron/themes.js`](electron/themes.js) and st
 
 ### Run Prebuilt / Installer
 
-- **Windows:** Run the generated **Setup** or **Portable** executable (`dist/Music-Vinyl-Portable-${version}.exe`), or double-click [`Iniciar Vinyl.bat`](Iniciar%20Vinyl.bat) in the repo folder.
-- **macOS / Linux:** Build with `./build-installer.sh` or `npm run build:installer` to output `.dmg`/`.zip` (macOS) or `.AppImage`/`.deb` (Linux).
+- **Windows:** Download the **Setup** or **Portable** executable from [GitHub Releases](https://github.com/gui25/music-vinyl/releases/latest), or run `npm start` from source. To build the Windows installers locally into `dist/`, run `npm run build:installer`.
+- **macOS / Linux:** Download a release build from [GitHub Releases](https://github.com/gui25/music-vinyl/releases/latest), or build locally with `npm run build:installer` (or `./build-installer.sh`) to output `.dmg`/`.zip` (macOS) or `.AppImage`/`.deb` (Linux).
 
 ### Run from Source (Dev Mode)
 

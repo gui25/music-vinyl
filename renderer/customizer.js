@@ -3,15 +3,15 @@
 
   const api = window.customizerAPI || null;
 
-  /* ---------------- Fallback Translations (pt-BR) ---------------- */
+  /* ---------------- Fallback Translations (en) ---------------- */
   const FALLBACK_I18N = {
     brandTitle: 'Studio',
-    brandSub: 'Personalizar',
-    minimize: 'Minimizar',
-    close: 'Fechar',
-    tabThemes: 'Temas',
+    brandSub: 'Customize',
+    minimize: 'Minimize',
+    close: 'Close',
+    tabThemes: 'Themes',
     tabVisual: 'Visual',
-    tabEffects: 'Efeitos & Áudio',
+    tabEffects: 'Effects & Audio',
     tabPresets: 'Presets',
 
     groupGtaVi: 'GTA VI',
@@ -19,101 +19,101 @@
     groupStudio: 'Studio',
     groupAesthetic: 'Aesthetic',
 
-    sectionColors: 'Paleta de Cores',
-    accentColor: 'Destaque',
-    secondaryColor: 'Secundária',
-    sectionArtMode: 'Modo da Capa',
-    sectionMaterial: 'Material do Vinil',
-    sectionTonearmFinish: 'Acabamento do Braço',
-    sectionSpindle: 'Pino Central',
-    sectionBadge: 'Estilo do Badge',
-    sectionGeometry: 'Forma & Presença',
+    sectionColors: 'Color Palette',
+    accentColor: 'Accent',
+    secondaryColor: 'Secondary',
+    sectionArtMode: 'Cover Mode',
+    sectionMaterial: 'Vinyl Material',
+    sectionTonearmFinish: 'Tonearm Finish',
+    sectionSpindle: 'Spindle',
+    sectionBadge: 'Badge Style',
+    sectionGeometry: 'Shape & Presence',
 
-    opacity: 'Opacidade',
-    platterScale: 'Escala do Disco',
-    trackTilt: 'Inclinação',
-    size: 'Tamanho',
+    opacity: 'Opacity',
+    platterScale: 'Platter Scale',
+    trackTilt: 'Tilt',
+    size: 'Size',
 
-    sectionVisualizer: 'Visualizador LED',
-    glowIntensity: 'Intensidade do Glow',
-    sectionToggles: 'Camadas & Interação',
-    progressRing: 'Anel de Progresso',
-    progressRingDesc: 'Mostra o andamento da faixa na borda',
-    hoverControls: 'Mini Controles no Hover',
-    hoverControlsDesc: 'Play, pausa e troca ao passar o mouse',
-    particles: 'Partículas',
-    particlesDesc: 'Brilhos atmosféricos reativos ao som',
-    showTonearm: 'Braço do Vinil',
-    showTonearmDesc: 'Agulha animada que acompanha a mídia',
-    notifyTrackChange: 'Notificar Troca de Faixa',
-    notifyTrackChangeDesc: 'Exibe um badge discreto ao mudar música',
-    studioObsCleanMode: 'Modo Limpo OBS / Stream',
-    studioObsCleanModeHint: 'Oculta controles e badges para captura limpa',
+    sectionVisualizer: 'LED Visualizer',
+    glowIntensity: 'Glow Intensity',
+    sectionToggles: 'Layers & Interaction',
+    progressRing: 'Progress Ring',
+    progressRingDesc: 'Shows track progress around the edge',
+    hoverControls: 'Hover Mini Controls',
+    hoverControlsDesc: 'Play, pause, and skip on hover',
+    particles: 'Particles',
+    particlesDesc: 'Audio-reactive ambient sparkles',
+    showTonearm: 'Tonearm',
+    showTonearmDesc: 'Animated stylus that tracks playback',
+    notifyTrackChange: 'Track Change Notification',
+    notifyTrackChangeDesc: 'Shows a subtle badge on track change',
+    studioObsCleanMode: 'OBS / Stream Clean Mode',
+    studioObsCleanModeHint: 'Hides controls and badges for clean capture',
 
-    sectionAudio: 'Textura & Scratch',
-    crackleLevel: 'Chiado de Vinil',
-    crackleOff: 'Desligado',
-    crackleSubtle: 'Sutil',
+    sectionAudio: 'Texture & Scratch',
+    crackleLevel: 'Vinyl Crackle',
+    crackleOff: 'Off',
+    crackleSubtle: 'Subtle',
     crackleVintage: 'Vintage',
-    scratchSensitivity: 'Sensibilidade do Scratch',
-    scratchSlow: 'Preciso',
-    scratchBalanced: 'Equilibrado',
-    scratchFast: 'Rápido',
-    perTurn: 'volta',
+    scratchSensitivity: 'Scratch Sensitivity',
+    scratchSlow: 'Precise',
+    scratchBalanced: 'Balanced',
+    scratchFast: 'Fast',
+    perTurn: 'turn',
 
-    savePresetTitle: 'Salvar Visual Atual',
-    presetPlaceholder: 'Ex: Meu Vice Noturno...',
-    saveBtn: 'Salvar',
-    savedPresetsTitle: 'Presets Salvos',
-    applyBtn: 'Aplicar',
-    deleteAria: 'Excluir preset',
-    emptyPresetsTitle: 'Nenhum preset salvo ainda',
-    emptyPresetsDesc: 'Monte seu visual favorito e salve aqui para trocar com 1 clique.',
-    resetThemeTitle: 'Restaurar Padrões do Tema',
-    resetThemeDesc: 'Volta cores, material, luzes e geometria para a definição original do tema ativo.',
-    resetThemeBtn: 'Restaurar',
+    savePresetTitle: 'Save Current Look',
+    presetPlaceholder: 'e.g. Late Night Vice...',
+    saveBtn: 'Save',
+    savedPresetsTitle: 'Saved Presets',
+    applyBtn: 'Apply',
+    deleteAria: 'Delete preset',
+    emptyPresetsTitle: 'No saved presets yet',
+    emptyPresetsDesc: 'Create your favorite look and save it here to switch in 1 click.',
+    resetThemeTitle: 'Reset Theme Defaults',
+    resetThemeDesc: 'Restores colors, material, lighting, and geometry to the active theme\'s defaults.',
+    resetThemeBtn: 'Reset',
 
     resetBtn: 'Reset',
-    doneBtn: 'Concluir',
+    doneBtn: 'Done',
 
-    statusLive: 'Prévia ao vivo ativa',
-    statusPreviewing: 'Prévia ao vivo...',
-    statusSaved: 'Alteração aplicada',
-    statusThemeApplied: 'Tema aplicado',
-    statusPresetSaved: 'Preset salvo',
-    statusPresetApplied: 'Preset aplicado',
-    statusPresetDeleted: 'Preset removido',
-    statusReset: 'Padrões do tema restaurados',
-    statusNameRequired: 'Digite um nome para o preset',
+    statusLive: 'Live preview active',
+    statusPreviewing: 'Live preview...',
+    statusSaved: 'Change applied',
+    statusThemeApplied: 'Theme applied',
+    statusPresetSaved: 'Preset saved',
+    statusPresetApplied: 'Preset applied',
+    statusPresetDeleted: 'Preset removed',
+    statusReset: 'Theme defaults restored',
+    statusNameRequired: 'Enter a name for the preset',
 
-    studioThemeCodeTitle: 'Código de Tema',
-    studioThemeCodeShareHeading: 'Compartilhar ou Importar',
-    studioThemeCodeShareDesc: 'Gere um código VINYL1 para dividir seu visual.',
-    studioThemeCodeCopyBtn: 'Copiar Código',
-    studioThemeCodeImportBtn: 'Importar',
+    studioThemeCodeTitle: 'Theme Code',
+    studioThemeCodeShareHeading: 'Share or Import',
+    studioThemeCodeShareDesc: 'Generate a VINYL1 code to share your look.',
+    studioThemeCodeCopyBtn: 'Copy Code',
+    studioThemeCodeImportBtn: 'Import',
     studioThemeCodePlaceholder: 'VINYL1:...',
-    studioThemeCodeCopied: 'Código copiado para a área de transferência!',
-    studioThemeCodeImported: 'Tema importado com sucesso!',
-    studioThemeCodeInvalid: 'Código de tema inválido',
-    studioThemeCodeUnavailable: 'Recurso de código de tema indisponível nesta versão.',
-    studioThemeCodeCopyFallback: 'Código pronto no campo abaixo — pressione Ctrl+C para copiar.',
-    studioThemeCodeErrEmpty: 'Cole um código VINYL1 antes de importar.',
-    studioThemeCodeErrPrefix: 'O código deve começar com VINYL1:.',
-    studioThemeCodeErrLength: 'O código é muito longo ou foi truncado.',
-    studioThemeCodeErrFormat: 'Formato inválido — verifique se você copiou o código completo.',
-    studioThemeCodeErrVersion: 'Versão de código não suportada por este app.',
-    studioThemeCodeErrNoKeys: 'Nenhuma configuração visual válida encontrada no código.',
+    studioThemeCodeCopied: 'Code copied to clipboard!',
+    studioThemeCodeImported: 'Theme imported successfully!',
+    studioThemeCodeInvalid: 'Invalid theme code',
+    studioThemeCodeUnavailable: 'Theme code feature is unavailable in this version.',
+    studioThemeCodeCopyFallback: 'Code ready in the field below — press Ctrl+C to copy.',
+    studioThemeCodeErrEmpty: 'Paste a VINYL1 code before importing.',
+    studioThemeCodeErrPrefix: 'The code must start with VINYL1:.',
+    studioThemeCodeErrLength: 'The code is too long or was truncated.',
+    studioThemeCodeErrFormat: 'Invalid format — check that you copied the full code.',
+    studioThemeCodeErrVersion: 'Code version is not supported by this app.',
+    studioThemeCodeErrNoKeys: 'No valid visual settings found in the code.',
 
     artPicture: 'Picture',
     artBlend: 'Blend',
-    artClassic: 'Clássico',
+    artClassic: 'Classic',
 
     vizOff: 'Off',
-    vizRingBars: 'Barras',
-    vizWaveform: 'Onda',
+    vizRingBars: 'Bars',
+    vizWaveform: 'Wave',
     vizPulseHalo: 'Halo',
-    vizRadialDots: 'Pontos',
-    vizVuArc: 'Arco VU'
+    vizRadialDots: 'Dots',
+    vizVuArc: 'VU Arc'
   };
 
   /* ---------------- Fallback Themes & Enums ---------------- */
@@ -283,68 +283,68 @@
   };
 
   const LABEL_PRETTY_MAP = {
-    'classic-black': 'Preto Clássico',
-    'translucent-smoke': 'Fumê Translúcido',
-    'clear-crystal': 'Cristal',
-    'marble-swirl': 'Mármore Swirl',
-    'gold-foil': 'Ouro Foil',
+    'classic-black': 'Classic Black',
+    'translucent-smoke': 'Translucent Smoke',
+    'clear-crystal': 'Clear Crystal',
+    'marble-swirl': 'Marble Swirl',
+    'gold-foil': 'Gold Foil',
     'neon-splatter': 'Neon Splatter',
-    'matte-obsidian': 'Obsidiana Fosco',
-    'brushed-gold': 'Ouro Escovado',
-    'neon-edge': 'Borda Neon',
-    'anodized-pink': 'Rosa Anodizado',
-    'anodized-cyan': 'Ciano Anodizado',
-    'classic-chrome': 'Cromado Clássico',
-    'gold-cap': 'Tampa Ouro',
-    'minimal-dot': 'Ponto Minimal',
-    'led-ring': 'Anel LED',
-    'vinyl-core': 'Miolo Vinil',
-    'diamond': 'Diamante',
-    'glass-pill': 'Vidro Pill',
-    'neon-border': 'Borda Neon',
-    'retro-label': 'Etiqueta Retrô',
-    'hidden': 'Oculto',
+    'matte-obsidian': 'Matte Obsidian',
+    'brushed-gold': 'Brushed Gold',
+    'neon-edge': 'Neon Edge',
+    'anodized-pink': 'Anodized Pink',
+    'anodized-cyan': 'Anodized Cyan',
+    'classic-chrome': 'Classic Chrome',
+    'gold-cap': 'Gold Cap',
+    'minimal-dot': 'Minimal Dot',
+    'led-ring': 'LED Ring',
+    'vinyl-core': 'Vinyl Core',
+    'diamond': 'Diamond',
+    'glass-pill': 'Glass Pill',
+    'neon-border': 'Neon Border',
+    'retro-label': 'Retro Label',
+    'hidden': 'Hidden',
     'glossy': 'Glossy',
-    'black': 'Preto Clássico',
-    'matte': 'Fosco',
-    'translucent': 'Translúcido',
-    'clear': 'Transparente',
-    'glass': 'Vidro',
-    'frosted': 'Jateado',
-    'marbled': 'Marmorizado',
+    'black': 'Classic Black',
+    'matte': 'Matte',
+    'translucent': 'Translucent',
+    'clear': 'Clear',
+    'glass': 'Glass',
+    'frosted': 'Frosted',
+    'marbled': 'Marbled',
     'splatter': 'Splatter',
-    'holographic': 'Holográfico',
-    'prism': 'Prisma',
-    'iridescent': 'Iridescente',
-    'gold': 'Ouro',
-    'chrome': 'Cromado',
-    'silver': 'Prata',
-    'aluminum': 'Alumínio',
-    'brass': 'Latão',
-    'matte-black': 'Preto Fosco',
-    'obsidian': 'Obsidiana',
+    'holographic': 'Holographic',
+    'prism': 'Prism',
+    'iridescent': 'Iridescent',
+    'gold': 'Gold',
+    'chrome': 'Chrome',
+    'silver': 'Silver',
+    'aluminum': 'Aluminum',
+    'brass': 'Brass',
+    'matte-black': 'Matte Black',
+    'obsidian': 'Obsidian',
     'gunmetal': 'Gunmetal',
-    'titanium': 'Titânio',
-    'rose-gold': 'Rosé Gold',
-    'copper': 'Cobre',
+    'titanium': 'Titanium',
+    'rose-gold': 'Rose Gold',
+    'copper': 'Copper',
     'neon': 'Neon',
-    'classic': 'Clássico',
+    'classic': 'Classic',
     'minimal': 'Minimal',
     'glow': 'Glow',
-    'ring': 'Anel',
-    'solid': 'Sólido',
-    'dot': 'Ponto',
-    'pin': 'Pino',
+    'ring': 'Ring',
+    'solid': 'Solid',
+    'dot': 'Dot',
+    'pin': 'Pin',
     'off': 'Off',
-    'ring-bars': 'Barras',
-    'waveform': 'Onda',
+    'ring-bars': 'Bars',
+    'waveform': 'Wave',
     'pulse-halo': 'Halo',
-    'radial-dots': 'Pontos',
-    'vu-arc': 'Arco VU',
+    'radial-dots': 'Dots',
+    'vu-arc': 'VU Arc',
     'picture': 'Picture',
     'blend': 'Blend',
-    'color': 'Colorido',
-    'carbon': 'Carbono'
+    'color': 'Color',
+    'carbon': 'Carbon'
   };
 
   /* ---------------- State ---------------- */
@@ -719,7 +719,7 @@
     clearTimeout(state.statusTimer);
     if (durationMs > 0) {
       state.statusTimer = setTimeout(() => {
-        els.statusText.textContent = t('statusLive', 'Prévia ao vivo ativa');
+        els.statusText.textContent = t('statusLive', 'Live preview active');
         els.statusPill.classList.remove('accent');
       }, durationMs);
     }
@@ -730,7 +730,7 @@
     state.settings = { ...state.settings, ...partial };
     state.pendingPreviewPatch = { ...(state.pendingPreviewPatch || {}), ...partial };
     flashLiveDot();
-    showStatus(t('statusPreviewing', 'Prévia ao vivo...'), true, 900);
+    showStatus(t('statusPreviewing', 'Live preview...'), true, 900);
 
     if (state.rafPreviewId !== null) return;
     state.rafPreviewId = requestAnimationFrame(() => {
@@ -798,7 +798,7 @@
     }
 
     if (els.brandTitle) els.brandTitle.textContent = t('brandTitle', 'Studio');
-    if (els.brandSub) els.brandSub.textContent = t('brandSub', 'Personalizar');
+    if (els.brandSub) els.brandSub.textContent = t('brandSub', 'Customize');
     if (els.headerLiveBadge) els.headerLiveBadge.title = t('statusLive');
     if (els.btnMinimize) {
       els.btnMinimize.setAttribute('aria-label', t('minimize'));
@@ -1035,7 +1035,7 @@
       btn.dataset.accent = accent;
       btn.dataset.secondary = secondary;
       btn.title = `${accent.toUpperCase()} / ${secondary.toUpperCase()}`;
-      btn.setAttribute('aria-label', `Paleta ${accent} e ${secondary}`);
+      btn.setAttribute('aria-label', `Palette ${accent} and ${secondary}`);
       btn.style.background = `linear-gradient(135deg, ${accent} 0%, ${secondary} 100%)`;
 
       btn.addEventListener('click', () => {
@@ -1294,7 +1294,7 @@
       const applyBtn = document.createElement('button');
       applyBtn.type = 'button';
       applyBtn.className = 'btn-apply-preset';
-      applyBtn.textContent = t('applyBtn', 'Aplicar');
+      applyBtn.textContent = t('applyBtn', 'Apply');
       applyBtn.addEventListener('click', () => handleApplyPreset(preset));
 
       const delBtn = document.createElement('button');
@@ -1683,7 +1683,7 @@
     if (els.sliderScratch && els.valScratch) {
       const sec = parseFloat(els.sliderScratch.value);
       const fmt = Number.isInteger(sec) ? String(sec) : sec.toFixed(1);
-      els.valScratch.textContent = `${fmt}s / ${t('perTurn', 'volta')}`;
+      els.valScratch.textContent = `${fmt}s / ${t('perTurn', 'turn')}`;
     }
   }
 

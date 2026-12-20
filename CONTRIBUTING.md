@@ -22,7 +22,7 @@ npm run build:bridge
 npm start
 ```
 
-For Windows installer builds, run `npm run build:installer` (or `Gerar Instalador.bat`). On macOS/Linux, run `npm run build:installer` or `./build-installer.sh`.
+For Windows installer builds, run `npm run build:installer`. On macOS/Linux, run `npm run build:installer` or `./build-installer.sh`.
 
 ## Architecture Map
 

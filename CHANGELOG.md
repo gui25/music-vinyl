@@ -11,6 +11,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), map
 - **CI & Release Workflows (`.github/workflows/ci.yml`, `.github/workflows/release.yml`)**: added cross-OS GitHub Actions pipelines with least-privilege permissions (`contents: read` at top level, `contents: write` scoped strictly to `publish-release`), OS-aware `CSC_IDENTITY_AUTO_DISCOVERY`, and regular-file-guarded `gh release` asset uploads.
 - **Test Suite 9 (`scripts/run-tests.js`)**: added **Cycle 2 Viral & Security Regression** covering `theme-codec.js`, Studio i18n coverage, `customizer.*` security hygiene, and `app.js` share disc / emoji-safe `ellipsizeText` / `obsCleanMode` guards (bringing the harness to 9 suites).
 
+### Changed
+- **English defaults (`native/MediaBridge/WindowLayerService.cs`)**: replaced remaining default Portuguese window labels with English (`Always on Top`, `Window`).
+
+### Removed
+- **Legacy `.bat` launchers**: removed Windows-only batch launcher scripts in favor of standard `npm` scripts (`npm start`, `npm run build:installer`).
+
 ### Fixed
 - **CI Lockfile Alignment (`package.json`)**: aligned `devDependencies["electron-builder"]` with `package-lock.json` (`^26.8.1` → `^26.18.0`) so `npm ci` succeeds cleanly in CI.
 
@@ -61,4 +67,4 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), map
 - Real-time `AudioWorklet` scratching with variable crackle texture and sensitivity tuning.
 - Video-in-vinyl background playback with optional rotation.
 - **12 curated themes** across **GTA VI — Vice**, **Studio Reference**, and **Aesthetic**, plus the frameless **Vinyl Studio** live customizer (`Ctrl+,`) and up to 20 saved user presets.
-- **10 languages** (`en`, `pt-BR`, `es`, `fr`, `de`, `it`, `ja`, `ko`, `zh-CN`, `ru`), custom Vice app icon (`build/icon.png`, `build/icon.ico`), and cross-OS installer scripts (`scripts/build-installer.js`, `Gerar Instalador.bat`, `build-installer.sh`, `Iniciar Vinyl.bat`).
+- **10 languages** (`en`, `pt-BR`, `es`, `fr`, `de`, `it`, `ja`, `ko`, `zh-CN`, `ru`), custom Vice app icon (`build/icon.png`, `build/icon.ico`), and cross-OS installer scripts (`scripts/build-installer.js`, `build-installer.sh`).

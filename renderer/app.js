@@ -92,7 +92,7 @@
     trackTilt: 0,
     platterScale: 1.0,
     obsCleanMode: false,
-    language: 'pt-BR'
+    language: 'en'
   };
 
   let mediaState = {
