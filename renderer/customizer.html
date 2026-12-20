@@ -1,0 +1,469 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self';" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Studio — Personalizar</title>
+  <link rel="stylesheet" href="./customizer.css" />
+</head>
+<body>
+  <div class="studio-shell" id="studio-shell">
+    <!-- Ambient dynamic backdrop synced to active theme colors -->
+    <div class="ambient-layer" aria-hidden="true">
+      <div class="ambient-orb ambient-orb-1"></div>
+      <div class="ambient-orb ambient-orb-2"></div>
+      <div class="ambient-noise"></div>
+    </div>
+
+    <!-- Frameless Draggable Titlebar -->
+    <header class="titlebar">
+      <div class="titlebar-brand">
+        <div class="brand-glyph" aria-hidden="true">
+          <svg viewBox="0 0 28 28" width="22" height="22" fill="none">
+            <defs>
+              <linearGradient id="glyphGrad" x1="0" y1="0" x2="28" y2="28" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="var(--accent)" />
+                <stop offset="100%" stop-color="var(--accent-2)" />
+              </linearGradient>
+            </defs>
+            <circle cx="14" cy="14" r="12.5" fill="#100e17" stroke="url(#glyphGrad)" stroke-width="1.6" />
+            <circle cx="14" cy="14" r="9.4" stroke="rgba(255,255,255,0.14)" stroke-width="0.9" stroke-dasharray="14 6" />
+            <circle cx="14" cy="14" r="6.8" stroke="rgba(255,255,255,0.1)" stroke-width="0.8" />
+            <circle cx="14" cy="14" r="4.1" fill="url(#glyphGrad)" />
+            <circle cx="14" cy="14" r="1.45" fill="#0d0b14" />
+          </svg>
+        </div>
+        <div class="brand-text">
+          <span class="brand-title" id="brand-title">Studio</span>
+          <span class="brand-sep" aria-hidden="true">/</span>
+          <span class="brand-sub" id="brand-sub">Personalizar</span>
+        </div>
+        <span class="live-dot-badge" id="header-live-badge" title="Prévia ao vivo ativa">
+          <span class="live-dot" aria-hidden="true"></span>
+        </span>
+      </div>
+
+      <div class="window-controls">
+        <button type="button" class="win-btn" id="btn-minimize" aria-label="Minimizar" title="Minimizar">
+          <svg viewBox="0 0 12 12" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+            <line x1="2" y1="6" x2="10" y2="6" />
+          </svg>
+        </button>
+        <button type="button" class="win-btn win-btn-close" id="btn-close" aria-label="Fechar" title="Fechar">
+          <svg viewBox="0 0 12 12" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+            <line x1="2.5" y1="2.5" x2="9.5" y2="9.5" />
+            <line x1="9.5" y1="2.5" x2="2.5" y2="9.5" />
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- 4-Tab Navigation Bar -->
+    <nav class="tab-bar" role="tablist" aria-label="Seções do Studio">
+      <div class="tab-indicator" id="tab-indicator" aria-hidden="true"></div>
+
+      <button type="button" class="tab-btn active" role="tab" aria-selected="true" aria-controls="panel-themes" data-tab="themes" id="tab-themes">
+        <svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M10 2.5a7.5 7.5 0 1 0 5.4 12.7c.7-.7.2-1.9-.8-1.9h-1.1a1.9 1.9 0 0 1-1.9-1.9v-.5a1.9 1.9 0 0 1 1.9-1.9H15a2.5 2.5 0 0 0 2.5-2.5A4.5 4.5 0 0 0 10 2.5Z" />
+          <circle cx="6.7" cy="9.2" r="0.9" fill="currentColor" stroke="none" />
+          <circle cx="8.8" cy="6.2" r="0.9" fill="currentColor" stroke="none" />
+          <circle cx="12.5" cy="6.1" r="0.9" fill="currentColor" stroke="none" />
+        </svg>
+        <span data-i18n="tabThemes">Temas</span>
+      </button>
+
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="panel-visual" data-tab="visual" id="tab-visual">
+        <svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="10" cy="10" r="7.5" />
+          <circle cx="10" cy="10" r="2.6" />
+          <path d="M10 2.5v2.2" opacity="0.45" />
+          <path d="M14.8 5.2l-1.5 1.5" opacity="0.55" />
+        </svg>
+        <span data-i18n="tabVisual">Visual</span>
+      </button>
+
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="panel-effects" data-tab="effects" id="tab-effects">
+        <svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M3 10h2.2l1.6-4.5L9.8 15l2.4-7.5L14 11l1.2-1H17" />
+        </svg>
+        <span data-i18n="tabEffects">Efeitos &amp; Áudio</span>
+      </button>
+
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="panel-presets" data-tab="presets" id="tab-presets">
+        <svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M5 3.5h10a1 1 0 0 1 1 1v12l-6-3.4-6 3.4v-12a1 1 0 0 1 1-1Z" />
+        </svg>
+        <span data-i18n="tabPresets">Presets</span>
+      </button>
+    </nav>
+
+    <!-- Scrollable Studio Body -->
+    <main class="studio-body" id="studio-body">
+      <!-- TAB 1: TEMAS -->
+      <section class="tab-panel active" role="tabpanel" id="panel-themes" aria-labelledby="tab-themes" data-panel="themes">
+        <div id="themes-container" class="themes-container">
+          <!-- Rendered dynamically by customizer.js -->
+        </div>
+      </section>
+
+      <!-- TAB 2: VISUAL -->
+      <section class="tab-panel" role="tabpanel" id="panel-visual" aria-labelledby="tab-visual" data-panel="visual" hidden>
+        <!-- Color Palette -->
+        <div class="section-block">
+          <div class="section-header">
+            <h2 class="section-title" data-i18n="sectionColors">Paleta de Cores</h2>
+            <span class="section-hint" id="active-theme-pill">Vice City Sunset</span>
+          </div>
+
+          <div class="color-pair-grid">
+            <label class="color-card" for="input-accent-color">
+              <div class="color-swatch-wrap">
+                <span class="color-swatch" id="swatch-accent"></span>
+                <input type="color" id="input-accent-color" class="color-native-input" value="#ff2e93" aria-label="Cor de destaque" />
+              </div>
+              <div class="color-meta">
+                <span class="color-label" data-i18n="accentColor">Destaque</span>
+                <span class="color-hex" id="hex-accent">#FF2E93</span>
+              </div>
+            </label>
+
+            <label class="color-card" for="input-secondary-color">
+              <div class="color-swatch-wrap">
+                <span class="color-swatch" id="swatch-secondary"></span>
+                <input type="color" id="input-secondary-color" class="color-native-input" value="#ff8c42" aria-label="Cor secundária" />
+              </div>
+              <div class="color-meta">
+                <span class="color-label" data-i18n="secondaryColor">Secundária</span>
+                <span class="color-hex" id="hex-secondary">#FF8C42</span>
+              </div>
+            </label>
+          </div>
+
+          <div class="quick-swatches" id="quick-swatches" aria-label="Sugestões rápidas de cor"></div>
+        </div>
+
+        <!-- Cover / Art Mode -->
+        <div class="section-block">
+          <div class="section-header">
+            <h2 class="section-title" data-i18n="sectionArtMode">Modo da Capa</h2>
+          </div>
+          <div class="art-mode-grid" id="art-mode-grid"></div>
+        </div>
+
+        <!-- Vinyl Material -->
+        <div class="section-block">
+          <div class="section-header">
+            <h2 class="section-title" data-i18n="sectionMaterial">Material do Vinil</h2>
+          </div>
+          <div class="chip-grid chip-grid-material" id="vinyl-material-grid"></div>
+        </div>
+
+        <!-- Tonearm Finish -->
+        <div class="section-block">
+          <div class="section-header">
+            <h2 class="section-title" data-i18n="sectionTonearmFinish">Acabamento do Braço</h2>
+          </div>
+          <div class="chip-grid chip-grid-auto" id="tonearm-finish-grid"></div>
+        </div>
+
+        <!-- Spindle & Badge Styles -->
+        <div class="section-block two-col-compact">
+          <div class="compact-group">
+            <h3 class="mini-title" data-i18n="sectionSpindle">Pino Central</h3>
+            <div class="chip-row" id="spindle-style-grid"></div>
+          </div>
+          <div class="compact-group">
+            <h3 class="mini-title" data-i18n="sectionBadge">Estilo do Badge</h3>
+            <div class="chip-row" id="badge-style-grid"></div>
+          </div>
+        </div>
+
+        <!-- Sliders: Opacity, Platter Scale, Tilt, Size -->
+        <div class="section-block">
+          <div class="section-header">
+            <h2 class="section-title" data-i18n="sectionGeometry">Forma &amp; Presença</h2>
+          </div>
+
+          <div class="slider-stack">
+            <div class="control-card slider-card">
+              <div class="slider-head">
+                <label class="slider-label" for="slider-opacity" data-i18n="opacity">Opacidade</label>
+                <span class="slider-value" id="val-opacity">100%</span>
+              </div>
+              <input type="range" class="studio-range" id="slider-opacity" min="0.25" max="1" step="0.01" value="1" />
+            </div>
+
+            <div class="control-card slider-card">
+              <div class="slider-head">
+                <label class="slider-label" for="slider-platter-scale" data-i18n="platterScale">Escala do Disco</label>
+                <span class="slider-value" id="val-platter-scale">100%</span>
+              </div>
+              <input type="range" class="studio-range" id="slider-platter-scale" min="0.75" max="1.2" step="0.01" value="1" />
+            </div>
+
+            <div class="control-card slider-card">
+              <div class="slider-head">
+                <label class="slider-label" for="slider-track-tilt" data-i18n="trackTilt">Inclinação</label>
+                <span class="slider-value" id="val-track-tilt">0°</span>
+              </div>
+              <input type="range" class="studio-range" id="slider-track-tilt" min="-18" max="18" step="0.5" value="0" />
+            </div>
+
+            <div class="control-card slider-card">
+              <div class="slider-head">
+                <label class="slider-label" for="slider-size" data-i18n="size">Tamanho</label>
+                <span class="slider-value" id="val-size">340px</span>
+              </div>
+              <input type="range" class="studio-range" id="slider-size" min="180" max="680" step="4" value="340" />
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: EFEITOS & ÁUDIO -->
+      <section class="tab-panel" role="tabpanel" id="panel-effects" aria-labelledby="tab-effects" data-panel="effects" hidden>
+        <!-- LED Visualizer -->
+        <div class="section-block">
+          <div class="section-header">
+            <h2 class="section-title" data-i18n="sectionVisualizer">Visualizador LED</h2>
+          </div>
+          <div class="viz-grid" id="visualizer-mode-grid"></div>
+        </div>
+
+        <!-- Glow Intensity -->
+        <div class="section-block">
+          <div class="control-card slider-card">
+            <div class="slider-head">
+              <label class="slider-label" for="slider-glow" data-i18n="glowIntensity">Intensidade do Glow</label>
+              <span class="slider-value" id="val-glow">65%</span>
+            </div>
+            <input type="range" class="studio-range" id="slider-glow" min="0" max="1" step="0.01" value="0.65" />
+          </div>
+        </div>
+
+        <!-- Toggles -->
+        <div class="section-block">
+          <div class="section-header">
+            <h2 class="section-title" data-i18n="sectionToggles">Camadas &amp; Interação</h2>
+          </div>
+
+          <div class="toggle-list">
+            <label class="toggle-row" for="toggle-progress-ring">
+              <div class="toggle-info">
+                <span class="toggle-icon" aria-hidden="true">
+                  <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round">
+                    <circle cx="10" cy="10" r="7" opacity="0.28" />
+                    <path d="M10 3a7 7 0 0 1 6.5 9.6" />
+                  </svg>
+                </span>
+                <div class="toggle-copy">
+                  <span class="toggle-title" data-i18n="progressRing">Anel de Progresso</span>
+                  <span class="toggle-desc" data-i18n="progressRingDesc">Mostra o andamento da faixa na borda</span>
+                </div>
+              </div>
+              <span class="switch">
+                <input type="checkbox" id="toggle-progress-ring" />
+                <span class="switch-track"><span class="switch-thumb"></span></span>
+              </span>
+            </label>
+
+            <label class="toggle-row" for="toggle-hover-controls">
+              <div class="toggle-info">
+                <span class="toggle-icon" aria-hidden="true">
+                  <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="2.5" y="6" width="15" height="8" rx="4" />
+                    <polygon points="8.7,8.4 11.9,10 8.7,11.6" fill="currentColor" stroke="none" />
+                  </svg>
+                </span>
+                <div class="toggle-copy">
+                  <span class="toggle-title" data-i18n="hoverControls">Mini Controles no Hover</span>
+                  <span class="toggle-desc" data-i18n="hoverControlsDesc">Play, pausa e troca ao passar o mouse</span>
+                </div>
+              </div>
+              <span class="switch">
+                <input type="checkbox" id="toggle-hover-controls" />
+                <span class="switch-track"><span class="switch-thumb"></span></span>
+              </span>
+            </label>
+
+            <label class="toggle-row" for="toggle-particles">
+              <div class="toggle-info">
+                <span class="toggle-icon" aria-hidden="true">
+                  <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M10 3l1.1 3.4L14.5 7.5l-3.4 1.1L10 12l-1.1-3.4L5.5 7.5l3.4-1.1L10 3Z" />
+                    <circle cx="15.2" cy="14" r="1.2" fill="currentColor" stroke="none" />
+                    <circle cx="4.8" cy="14.5" r="0.9" fill="currentColor" stroke="none" opacity="0.7" />
+                  </svg>
+                </span>
+                <div class="toggle-copy">
+                  <span class="toggle-title" data-i18n="particles">Partículas</span>
+                  <span class="toggle-desc" data-i18n="particlesDesc">Brilhos atmosféricos reativos ao som</span>
+                </div>
+              </div>
+              <span class="switch">
+                <input type="checkbox" id="toggle-particles" />
+                <span class="switch-track"><span class="switch-thumb"></span></span>
+              </span>
+            </label>
+
+            <label class="toggle-row" for="toggle-tonearm">
+              <div class="toggle-info">
+                <span class="toggle-icon" aria-hidden="true">
+                  <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="14.5" cy="4.5" r="2" />
+                    <path d="M13.4 6.2L8.8 14l-2.3 1.4" />
+                    <path d="M6.5 15.4l1.1-1.9" stroke-width="2" />
+                  </svg>
+                </span>
+                <div class="toggle-copy">
+                  <span class="toggle-title" data-i18n="showTonearm">Braço do Vinil</span>
+                  <span class="toggle-desc" data-i18n="showTonearmDesc">Agulha animada que acompanha a mídia</span>
+                </div>
+              </div>
+              <span class="switch">
+                <input type="checkbox" id="toggle-tonearm" />
+                <span class="switch-track"><span class="switch-thumb"></span></span>
+              </span>
+            </label>
+
+            <label class="toggle-row" for="toggle-track-toast">
+              <div class="toggle-info">
+                <span class="toggle-icon" aria-hidden="true">
+                  <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M10 3.5a4.5 4.5 0 0 0-4.5 4.5v2.6L4 13h12l-1.5-2.4V8A4.5 4.5 0 0 0 10 3.5Z" />
+                    <path d="M8.5 15.5a1.6 1.6 0 0 0 3 0" />
+                  </svg>
+                </span>
+                <div class="toggle-copy">
+                  <span class="toggle-title" data-i18n="notifyTrackChange">Notificar Troca de Faixa</span>
+                  <span class="toggle-desc" data-i18n="notifyTrackChangeDesc">Exibe um badge discreto ao mudar música</span>
+                </div>
+              </div>
+              <span class="switch">
+                <input type="checkbox" id="toggle-track-toast" />
+                <span class="switch-track"><span class="switch-thumb"></span></span>
+              </span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Audio Texture & Scratch -->
+        <div class="section-block">
+          <div class="section-header">
+            <h2 class="section-title" data-i18n="sectionAudio">Textura &amp; Scratch</h2>
+          </div>
+
+          <div class="slider-stack">
+            <div class="control-card slider-card">
+              <div class="slider-head">
+                <label class="slider-label" for="slider-crackle" data-i18n="crackleLevel">Chiado de Vinil</label>
+                <span class="slider-value" id="val-crackle">Sutil · 25%</span>
+              </div>
+              <input type="range" class="studio-range" id="slider-crackle" min="0" max="0.6" step="0.01" value="0.15" />
+              <div class="range-marks">
+                <span data-i18n="crackleOff">Desligado</span>
+                <span data-i18n="crackleSubtle">Sutil</span>
+                <span data-i18n="crackleVintage">Vintage</span>
+              </div>
+            </div>
+
+            <div class="control-card slider-card">
+              <div class="slider-head">
+                <label class="slider-label" for="slider-scratch" data-i18n="scratchSensitivity">Sensibilidade do Scratch</label>
+                <span class="slider-value" id="val-scratch">12s / volta</span>
+              </div>
+              <input type="range" class="studio-range" id="slider-scratch" min="2" max="45" step="0.5" value="12" />
+              <div class="range-marks">
+                <span data-i18n="scratchSlow">Preciso</span>
+                <span data-i18n="scratchBalanced">Equilibrado</span>
+                <span data-i18n="scratchFast">Rápido</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 4: PRESETS -->
+      <section class="tab-panel" role="tabpanel" id="panel-presets" aria-labelledby="tab-presets" data-panel="presets" hidden>
+        <!-- Save current preset -->
+        <div class="section-block">
+          <div class="section-header">
+            <h2 class="section-title" data-i18n="savePresetTitle">Salvar Visual Atual</h2>
+          </div>
+
+          <div class="save-preset-card">
+            <div class="preset-snapshot-bar">
+              <span class="snapshot-disc" id="snapshot-disc" aria-hidden="true"></span>
+              <div class="snapshot-meta">
+                <span class="snapshot-theme" id="snapshot-theme">Vice City Sunset</span>
+                <span class="snapshot-detail" id="snapshot-detail">Glossy · Ring Bars</span>
+              </div>
+            </div>
+
+            <div class="save-input-row">
+              <input
+                type="text"
+                id="preset-name-input"
+                class="studio-input"
+                maxlength="36"
+                placeholder="Ex: Meu Vice Noturno..."
+                autocomplete="off"
+                spellcheck="false"
+              />
+              <button type="button" class="btn-primary btn-save-preset" id="btn-save-preset">
+                <svg viewBox="0 0 18 18" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M9 3.5v11M3.5 9h11" />
+                </svg>
+                <span data-i18n="saveBtn">Salvar</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Saved user presets list -->
+        <div class="section-block">
+          <div class="section-header">
+            <h2 class="section-title" data-i18n="savedPresetsTitle">Presets Salvos</h2>
+            <span class="count-pill" id="presets-count">0</span>
+          </div>
+
+          <div class="presets-list" id="presets-list"></div>
+        </div>
+
+        <!-- Factory theme reset -->
+        <div class="section-block">
+          <div class="reset-theme-card">
+            <div class="reset-theme-copy">
+              <span class="reset-theme-title" data-i18n="resetThemeTitle">Restaurar Padrões do Tema</span>
+              <span class="reset-theme-desc" data-i18n="resetThemeDesc">Volta cores, material, luzes e geometria para a definição original do tema ativo.</span>
+            </div>
+            <button type="button" class="btn-ghost btn-reset-theme" id="btn-reset-theme">
+              <svg viewBox="0 0 18 18" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M3.5 9a5.5 5.5 0 1 0 1.6-3.9L3 7.2" />
+                <path d="M3 3.2v4h4" />
+              </svg>
+              <span data-i18n="resetThemeBtn">Restaurar</span>
+            </button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Studio Footer Bar -->
+    <footer class="studio-footer">
+      <div class="status-pill" id="status-pill">
+        <span class="status-dot" aria-hidden="true"></span>
+        <span class="status-text" id="status-text">Prévia ao vivo ativa</span>
+      </div>
+
+      <div class="footer-actions">
+        <button type="button" class="btn-ghost btn-footer" id="btn-footer-reset" data-i18n="resetBtn">Reset</button>
+        <button type="button" class="btn-primary btn-footer" id="btn-footer-done" data-i18n="doneBtn">Concluir</button>
+      </div>
+    </footer>
+  </div>
+
+  <script src="./customizer.js"></script>
+</body>
+</html>

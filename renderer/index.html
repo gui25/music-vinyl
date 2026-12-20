@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' vinyl-media:; img-src 'self' data: blob:; media-src 'self' vinyl-media: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none';" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title></title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div id="widget" class="widget">
+    <video id="vinyl-video" class="hidden-video" loop muted playsinline preload="auto"></video>
+    <canvas id="vinyl-canvas"></canvas>
+
+    <div id="seek-badge" class="seek-badge badge-glass-pill" aria-hidden="true">
+      <div class="seek-badge-row">
+        <span id="seek-dir" class="seek-dir" aria-hidden="true"></span>
+        <span id="seek-delta" class="seek-delta">-0.0s</span>
+        <span class="seek-sep" id="seek-sep">&middot;</span>
+        <span id="seek-time" class="seek-time">0:00</span>
+      </div>
+      <div class="seek-progress" id="seek-progress">
+        <div id="seek-progress-fill" class="seek-progress-fill"></div>
+      </div>
+    </div>
+
+    <div id="mini-hud" class="mini-hud" role="toolbar" aria-label="Playback controls" aria-hidden="true">
+      <button id="hud-prev" class="hud-btn" type="button" title="Previous track" aria-label="Previous track">
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true">
+          <path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/>
+        </svg>
+      </button>
+      <button id="hud-play" class="hud-btn hud-btn-primary" type="button" title="Play / Pause" aria-label="Play / Pause">
+        <svg id="hud-play-icon" viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true">
+          <path d="M8 5v14l11-7z"/>
+        </svg>
+      </button>
+      <button id="hud-next" class="hud-btn" type="button" title="Next track" aria-label="Next track">
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true">
+          <path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/>
+        </svg>
+      </button>
+      <span class="hud-divider" aria-hidden="true"></span>
+      <button id="hud-studio" class="hud-btn" type="button" title="Themes &amp; Studio" aria-label="Themes and Studio">
+        <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 3a9 9 0 1 0 9 9 3 3 0 0 1-3 3h-1a2 2 0 0 0-2 2 2 2 0 0 1-2 2z"/>
+          <circle cx="8" cy="10" r="1" fill="currentColor"/>
+          <circle cx="12" cy="7" r="1" fill="currentColor"/>
+          <circle cx="16" cy="10" r="1" fill="currentColor"/>
+        </svg>
+      </button>
+    </div>
+  </div>
+
+  <script src="./scratch-engine.js"></script>
+  <script src="./themes.js"></script>
+  <script src="./vinyl-renderer.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>

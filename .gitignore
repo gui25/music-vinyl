@@ -1,0 +1,9 @@
+node_modules/
+dist/
+build/bridge-win/
+native/MediaBridge/bin/
+native/MediaBridge/obj/
+*.log
+*.pdb
+.DS_Store
+Thumbs.db

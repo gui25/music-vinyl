@@ -1,0 +1,98 @@
+{
+  "name": "music-vinyl",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Floating aesthetic transparent vinyl widget with live SMTC artwork/controls, real-time audio scratching, and video-in-vinyl support.",
+  "main": "electron/main.js",
+  "scripts": {
+    "build:bridge": "dotnet build native/MediaBridge/MediaBridge.csproj -c Release",
+    "build:icons": "node scripts/generate-icons.js",
+    "build:installer": "node scripts/build-installer.js",
+    "build:win": "node scripts/build-installer.js --win",
+    "build:mac": "node scripts/build-installer.js --mac",
+    "build:linux": "node scripts/build-installer.js --linux",
+    "start": "node electron/launch.js",
+    "dev": "npm run build:bridge && node electron/launch.js"
+  },
+  "build": {
+    "appId": "com.musicvinyl.widget",
+    "productName": "Music Vinyl",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "electron/**",
+      "renderer/**",
+      "build/icon.png",
+      "build/icon.ico",
+      "package.json"
+    ],
+    "win": {
+      "icon": "build/icon.ico",
+      "signExecutable": false,
+      "target": [
+        {
+          "target": "nsis",
+          "arch": ["x64"]
+        },
+        {
+          "target": "portable",
+          "arch": ["x64"]
+        }
+      ],
+      "extraResources": [
+        {
+          "from": "build/bridge-win",
+          "to": "bridge",
+          "filter": ["**/*"]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Music Vinyl",
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico"
+    },
+    "portable": {
+      "artifactName": "Music-Vinyl-Portable-${version}.exe"
+    },
+    "mac": {
+      "icon": "build/icon.png",
+      "category": "public.app-category.music",
+      "target": [
+        {
+          "target": "dmg",
+          "arch": ["x64", "arm64"]
+        },
+        {
+          "target": "zip",
+          "arch": ["x64", "arm64"]
+        }
+      ]
+    },
+    "linux": {
+      "icon": "build/icon.png",
+      "category": "AudioVideo",
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": ["x64"]
+        },
+        {
+          "target": "deb",
+          "arch": ["x64"]
+        }
+      ]
+    }
+  },
+  "devDependencies": {
+    "electron": "^35.0.0",
+    "electron-builder": "^26.8.1"
+  }
+}
