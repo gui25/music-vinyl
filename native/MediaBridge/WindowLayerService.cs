@@ -39,6 +39,8 @@ public sealed class WindowLayerService : IDisposable
     private const long WsExAppWindow = 0x00040000L;
     private const long WsExNoActivate = 0x08000000L;
 
+    private const int DwmwaNcRenderingPolicy = 2;
+    private const int DwmNcrpDisabled = 1;
     private const int DwmwaExtendedFrameBounds = 9;
     private const int DwmwaCloaked = 14;
     private const int DwmwaWindowCornerPreference = 33;
@@ -194,6 +196,8 @@ public sealed class WindowLayerService : IDisposable
 
             if (_dwmConfiguredHwnd != hwnd)
             {
+                int ncDisabled = DwmNcrpDisabled;
+                DwmSetWindowAttribute(hwnd, DwmwaNcRenderingPolicy, ref ncDisabled, sizeof(int));
                 int doNotRound = DwmwcpDoNotRound;
                 DwmSetWindowAttribute(hwnd, DwmwaWindowCornerPreference, ref doNotRound, sizeof(int));
                 int noBorder = DwmwaColorNone;

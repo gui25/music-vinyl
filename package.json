@@ -1,6 +1,6 @@
 {
   "name": "music-vinyl",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "private": true,
   "description": "Floating aesthetic transparent vinyl widget with live SMTC artwork/controls, real-time audio scratching, and video-in-vinyl support.",
   "author": {
@@ -63,18 +63,25 @@
       "target": [
         {
           "target": "nsis",
-          "arch": ["x64"]
+          "arch": [
+            "x64"
+          ]
         },
         {
           "target": "portable",
-          "arch": ["x64"]
+          "arch": [
+            "x64"
+          ]
         }
       ],
       "extraResources": [
         {
           "from": "build/bridge-win",
           "to": "bridge",
-          "filter": ["**/*", "!**/*.pdb"]
+          "filter": [
+            "**/*",
+            "!**/*.pdb"
+          ]
         }
       ]
     },
@@ -97,11 +104,17 @@
       "target": [
         {
           "target": "dmg",
-          "arch": ["x64", "arm64"]
+          "arch": [
+            "x64",
+            "arm64"
+          ]
         },
         {
           "target": "zip",
-          "arch": ["x64", "arm64"]
+          "arch": [
+            "x64",
+            "arm64"
+          ]
         }
       ]
     },
@@ -112,17 +125,21 @@
       "target": [
         {
           "target": "AppImage",
-          "arch": ["x64"]
+          "arch": [
+            "x64"
+          ]
         },
         {
           "target": "deb",
-          "arch": ["x64"]
+          "arch": [
+            "x64"
+          ]
         }
       ]
     }
   },
   "devDependencies": {
-    "electron": "^35.0.0",
+    "electron": "^38.8.6",
     "electron-builder": "^26.18.0"
   }
 }

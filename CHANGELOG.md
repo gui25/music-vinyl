@@ -4,6 +4,14 @@ All notable changes to **Music Vinyl** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), mapped to the repository's version tags and development cycles.
 
+## [1.0.4] — 2026-12-20
+
+### Fixed
+- **Upstream Electron Frameless White-Bar Fix (PR #47386)**: upgraded `electron` from `35.7.5` to `38.8.6` to permanently resolve Windows 11 transparent/frameless windows showing a white/gray titlebar on focus loss (`#46882`, `#47440`, `#47946`).
+- **DWM Non-Client Rendering Disabled (`native/MediaBridge/WindowLayerService.cs`)**: set `DWMWA_NCRENDERING_POLICY = DWMNCRP_DISABLED` on the widget HWND while keeping full click/drag/scratch interactivity.
+
+---
+
 ## [1.0.3] — 2026-12-20
 
 ### Fixed
