@@ -1738,10 +1738,15 @@ class VinylRenderer {
     const alpha = clamp((baseIntensity * pulseWave) + bassBoost, 0, 0.72);
     if (alpha <= 0.01) return;
 
-    const glowR = R * (1.28 + (engaged ? this.bassLevel * 0.10 : 0));
-    const grad = ctx.createRadialGradient(cx, cy, R * 0.58, cx, cy, glowR);
+    // Clamp glow radius inside canvas bounds so top/left/right/bottom edges never hard-clip
+    const maxCanvasGlowR = Math.min(cx, cy, this.cssWidth - cx, this.cssHeight - cy) - 2;
+    const targetGlowR = R * (1.28 + (engaged ? this.bassLevel * 0.10 : 0));
+    const glowR = maxCanvasGlowR > R * 1.02 ? Math.min(targetGlowR, maxCanvasGlowR) : targetGlowR;
+    const innerR = Math.min(R * 0.58, glowR * 0.72);
+    const grad = ctx.createRadialGradient(cx, cy, innerR, cx, cy, glowR);
     grad.addColorStop(0, rgbStr(glowRgb, alpha * 0.65));
-    grad.addColorStop(0.55, rgbStr(glowRgb, alpha * 0.28));
+    grad.addColorStop(0.50, rgbStr(glowRgb, alpha * 0.30));
+    grad.addColorStop(0.80, rgbStr(glowRgb, alpha * 0.08));
     grad.addColorStop(1, rgbStr(glowRgb, 0));
 
     ctx.save();
