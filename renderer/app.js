@@ -161,6 +161,44 @@
   let switchClickCandidate = false;
   let switchPointerId = null;
   let switchDownPos = { x: 0, y: 0 };
+  let lastRenderTime = 0;
+
+  function buildThemeOverrides(s) {
+    if (!s || typeof s !== 'object') return null;
+    const ov = {};
+    if (typeof s.customAccent === 'string' && s.customAccent.trim()) {
+      ov.accentHex = s.customAccent.trim();
+    }
+    if (typeof s.customSecondary === 'string' && s.customSecondary.trim()) {
+      ov.secondaryHex = s.customSecondary.trim();
+    }
+    if (typeof s.vinylMaterial === 'string' && s.vinylMaterial) {
+      ov.vinylMaterial = s.vinylMaterial;
+    }
+    if (typeof s.tonearmFinish === 'string' && s.tonearmFinish) {
+      ov.tonearmFinish = s.tonearmFinish;
+    }
+    if (typeof s.visualizerMode === 'string' && s.visualizerMode) {
+      ov.visualizerMode = s.visualizerMode;
+    }
+    if (typeof s.spindleStyle === 'string' && s.spindleStyle) {
+      ov.spindleStyle = s.spindleStyle;
+    }
+    if (typeof s.badgeStyle === 'string' && s.badgeStyle) {
+      ov.badgeStyle = s.badgeStyle;
+    }
+    if (typeof s.showProgressRing === 'boolean') {
+      ov.progressArcEnabled = s.showProgressRing;
+    }
+    if (typeof s.showVinylParticles === 'boolean') {
+      ov.ambientParticles = s.showVinylParticles;
+    }
+    if (typeof s.glowIntensity === 'number' && Number.isFinite(s.glowIntensity)) {
+      ov.glowIntensity = clamp(s.glowIntensity, 0, 1);
+      ov.visualizerIntensity = clamp(0.4 + ov.glowIntensity * 1.1, 0.2, 1.5);
+    }
+    return Object.keys(ov).length > 0 ? ov : null;
+  }
 
   function clamp(v, min, max) {
     return v < min ? min : v > max ? max : v;
@@ -488,9 +526,10 @@
       renderer.setObsCleanMode(obsClean);
     }
 
-    renderer.setTheme(settings.themeId || 'obsidian-studio', settings.themeOverrides || null);
+    renderer.setTheme(settings.themeId || 'obsidian-studio', buildThemeOverrides(settings));
     renderer.resize(settings.size, platterScale);
     syncThemeCssVars();
+    lastRenderTime = 0;
 
     if (typeof scratchEngine.setCrackleLevel === 'function') {
       scratchEngine.setCrackleLevel(settings.crackleLevel);
@@ -595,8 +634,9 @@
     pendingThemeId = nextId;
     const token = ++themeCycleToken;
 
-    const theme = renderer.setTheme(nextId, settings.themeOverrides);
+    const theme = renderer.setTheme(nextId, null);
     syncThemeCssVars();
+    lastRenderTime = 0;
     showToast('palette', t.toastTheme || 'Theme', theme.name || nextId, 1500);
 
     try {
@@ -608,8 +648,9 @@
     } catch {
       if (themeCycleToken === token) {
         pendingThemeId = null;
-        renderer.setTheme(settings.themeId || 'obsidian-studio', settings.themeOverrides || null);
+        renderer.setTheme(settings.themeId || 'obsidian-studio', buildThemeOverrides(settings));
         syncThemeCssVars();
+        lastRenderTime = 0;
       }
       return;
     }
@@ -1901,7 +1942,7 @@
   });
 
   let lastFrameTime = performance.now();
-  let lastRenderTime = 0;
+  lastRenderTime = 0;
 
   function tick(now) {
     const dt = Math.min(0.05, Math.max(0.001, (now - lastFrameTime) / 1000));

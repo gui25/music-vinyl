@@ -633,6 +633,19 @@ class VinylRenderer {
     this.themeId = themeId || DEFAULT_THEME.id;
     this.themeOverrides = overrides || null;
     this.theme = this._resolveTheme(this.themeId, this.themeOverrides);
+
+    // Apply live glowIntensity override directly to backdrop glow & LED visualizer intensity
+    if (overrides && typeof overrides.glowIntensity === 'number' && Number.isFinite(overrides.glowIntensity)) {
+      const g = clamp(overrides.glowIntensity, 0, 1);
+      if (this.theme.ambient && this.theme.ambient.backdropGlow) {
+        this.theme.ambient.backdropGlow.enabled = g > 0.01;
+        this.theme.ambient.backdropGlow.intensity = g;
+      }
+      if (this.theme.visualizer) {
+        this.theme.visualizer.intensity = clamp(0.35 + g * 1.15, 0.1, 1.5);
+      }
+    }
+
     this.themeAccentRgb = parseColorToRgb(this.theme.colors.accent, DEFAULT_ACCENT);
     this.themeSecondaryRgb = parseColorToRgb(this.theme.colors.secondary, DEFAULT_SECONDARY);
     this._refreshThemeCacheKey();
