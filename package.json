@@ -1,6 +1,6 @@
 {
   "name": "music-vinyl",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "private": true,
   "description": "Floating aesthetic transparent vinyl widget with live SMTC artwork/controls, real-time audio scratching, and video-in-vinyl support.",
   "author": {

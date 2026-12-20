@@ -42,7 +42,7 @@ const {
   isPointInsideWidget,
   getAppIcon
 } = require('./window-helpers');
-const { buildContextMenu, buildTrayMenu } = require('./menu-builder');
+const { buildContextMenuTemplate, buildTrayMenu } = require('./menu-builder');
 
 process.on('uncaughtException', (err) => {
   console.error('[main] Uncaught exception:', err);
@@ -205,6 +205,12 @@ function startApp() {
 
   let mainWindow = null;
   let customizerWindow = null;
+  let contextMenuWindow = null;
+  let contextMenuLoaded = false;
+  let ctxMenuCallbacks = new Map();
+  let ctxMenuAnchor = { x: 0, y: 0, direction: 'right', workArea: null };
+  let ctxMenuDismissTimer = null;
+  let ctxMenuOutsideSince = 0;
   let tray = null;
   let settingsStore = null;
   let bridgeProcess = null;
@@ -717,11 +723,220 @@ function startApp() {
     }
   }
 
+  function isContextMenuSender(event) {
+    return isSenderForWindow(event, contextMenuWindow);
+  }
+
+  function unescapeMenuText(label) {
+    if (typeof label !== 'string') return '';
+    return label.replace(/&&/g, '&');
+  }
+
+  function serializeMenuTemplate(template, callbacksMap, prefix = 'm') {
+    if (!Array.isArray(template)) return [];
+    const out = [];
+    for (let i = 0; i < template.length; i += 1) {
+      const entry = template[i];
+      if (!entry || typeof entry !== 'object') continue;
+      const id = `${prefix}_${i}`;
+      if (entry.type === 'separator') {
+        out.push({ id, type: 'separator' });
+        continue;
+      }
+      const hasSubmenu = Array.isArray(entry.submenu) && entry.submenu.length > 0;
+      const isEnabled = entry.enabled !== false;
+      const isCheckbox = entry.type === 'checkbox';
+      const isRadio = entry.type === 'radio';
+      const hasClick = typeof entry.click === 'function';
+      const itemType = hasSubmenu
+        ? 'submenu'
+        : isCheckbox
+          ? 'checkbox'
+          : isRadio
+            ? 'radio'
+            : (!isEnabled && !hasClick ? 'header' : 'normal');
+
+      if (hasClick && isEnabled && !hasSubmenu) {
+        callbacksMap.set(id, () => {
+          const nextChecked = isCheckbox ? !entry.checked : Boolean(entry.checked);
+          entry.click({ checked: nextChecked, label: entry.label });
+        });
+      }
+
+      const serialized = {
+        id,
+        type: itemType,
+        label: unescapeMenuText(entry.label),
+        checked: Boolean(entry.checked),
+        enabled: isEnabled
+      };
+      if (typeof entry.accelerator === 'string' && entry.accelerator.trim()) {
+        serialized.accelerator = entry.accelerator.replace('CmdOrCtrl', isWin ? 'Ctrl' : 'Cmd');
+      }
+      if (hasSubmenu) {
+        serialized.submenu = serializeMenuTemplate(entry.submenu, callbacksMap, id);
+      }
+      out.push(serialized);
+    }
+    return out;
+  }
+
+  function stopCtxMenuDismissWatch() {
+    if (ctxMenuDismissTimer) {
+      clearInterval(ctxMenuDismissTimer);
+      ctxMenuDismissTimer = null;
+    }
+    ctxMenuOutsideSince = 0;
+  }
+
+  function closeCustomContextMenu() {
+    stopCtxMenuDismissWatch();
+    isContextMenuOpen = false;
+    ctxMenuCallbacks.clear();
+    if (contextMenuWindow && !contextMenuWindow.isDestroyed() && contextMenuWindow.isVisible()) {
+      contextMenuWindow.hide();
+    }
+  }
+
+  function startCtxMenuDismissWatch() {
+    stopCtxMenuDismissWatch();
+    ctxMenuDismissTimer = setInterval(() => {
+      if (!isContextMenuOpen || !contextMenuWindow || contextMenuWindow.isDestroyed() || !contextMenuWindow.isVisible()) {
+        stopCtxMenuDismissWatch();
+        return;
+      }
+      const cursor = screen.getCursorScreenPoint();
+      const b = contextMenuWindow.getBounds();
+      const margin = 28;
+      const inside =
+        cursor.x >= b.x - margin &&
+        cursor.x <= b.x + b.width + margin &&
+        cursor.y >= b.y - margin &&
+        cursor.y <= b.y + b.height + margin;
+      if (inside) {
+        ctxMenuOutsideSince = 0;
+      } else if (!ctxMenuOutsideSince) {
+        ctxMenuOutsideSince = Date.now();
+      } else if (Date.now() - ctxMenuOutsideSince > 900) {
+        closeCustomContextMenu();
+      }
+    }, 80);
+  }
+
+  function ensureContextMenuWindow() {
+    if (contextMenuWindow && !contextMenuWindow.isDestroyed()) {
+      return contextMenuWindow;
+    }
+    contextMenuLoaded = false;
+    contextMenuWindow = new BrowserWindow({
+      x: 0,
+      y: 0,
+      width: 260,
+      height: 360,
+      show: false,
+      frame: false,
+      transparent: true,
+      thickFrame: false,
+      roundedCorners: false,
+      hasShadow: false,
+      backgroundColor: '#00000000',
+      resizable: false,
+      movable: false,
+      minimizable: false,
+      maximizable: false,
+      fullscreenable: false,
+      focusable: false,
+      skipTaskbar: true,
+      alwaysOnTop: true,
+      title: '',
+      webPreferences: {
+        preload: path.join(__dirname, 'context-menu-preload.js'),
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: true,
+        webSecurity: true,
+        allowRunningInsecureContent: false
+      }
+    });
+    hardenWebContents(contextMenuWindow);
+    contextMenuWindow.on('closed', () => {
+      contextMenuWindow = null;
+      contextMenuLoaded = false;
+      stopCtxMenuDismissWatch();
+    });
+    contextMenuWindow.loadFile(path.join(__dirname, '..', 'renderer', 'context-menu.html')).then(() => {
+      contextMenuLoaded = true;
+    }).catch(() => {});
+    return contextMenuWindow;
+  }
+
+  async function openCustomContextMenu(mediaMeta) {
+    const win = ensureContextMenuWindow();
+    if (!contextMenuLoaded) {
+      await new Promise((resolve) => {
+        const done = () => {
+          clearTimeout(t);
+          contextMenuLoaded = true;
+          resolve();
+        };
+        const t = setTimeout(resolve, 600);
+        win.webContents.once('did-finish-load', done);
+      });
+    }
+    if (!contextMenuWindow || contextMenuWindow.isDestroyed()) return;
+
+    const s = settingsStore.getAll();
+    const safeMeta = isPlainObject(mediaMeta) ? mediaMeta : null;
+    const rawTemplate = buildContextMenuTemplate({
+      ...getSharedMenuOptions(),
+      mediaMeta: safeMeta,
+      latestMediaState,
+      onSendCommand: (cmd) => sendToBridge(cmd),
+      onSetPreferredSession: (appId) => {
+        const updated = settingsStore.update({ preferredAppId: appId });
+        sendToBridge({ cmd: 'set_session', appId });
+        applySettingSideEffects(updated);
+      },
+      onPickVideoFile: () => pickVideoFile(),
+      onResizeWidget: (size) => resizeWidgetKeepCenter(size)
+    });
+
+    ctxMenuCallbacks = new Map();
+    const items = serializeMenuTemplate(rawTemplate, ctxMenuCallbacks, 'ctx');
+    const cursor = screen.getCursorScreenPoint();
+    const display = screen.getDisplayNearestPoint(cursor) || screen.getPrimaryDisplay();
+    const wa = display.workArea;
+    const direction = cursor.x + 480 > wa.x + wa.width ? 'left' : 'right';
+
+    ctxMenuAnchor = { x: cursor.x, y: cursor.y, direction, workArea: wa };
+    isContextMenuOpen = true;
+    applyIgnoreMouse(false);
+
+    const initW = 248;
+    const initH = 380;
+    const initX = direction === 'left'
+      ? Math.max(wa.x + 4, cursor.x - initW + 10)
+      : Math.min(wa.x + wa.width - initW - 4, cursor.x - 10);
+    const initY = Math.max(wa.y + 4, Math.min(wa.y + wa.height - initH - 4, cursor.y - 10));
+    win.setBounds({ x: Math.round(initX), y: Math.round(initY), width: initW, height: initH });
+    win.setAlwaysOnTop(true, 'floating', 2);
+
+    safeSend(win, 'ctx-menu:render', {
+      items,
+      accent: s.customAccent || '#ea027b',
+      secondary: s.customSecondary || '#ffa121',
+      direction
+    });
+
+    win.showInactive();
+    startCtxMenuDismissWatch();
+  }
+
   function enforceAlwaysOnTop(win, enabled) {
     if (!win || win.isDestroyed()) return;
     if (enabled) {
-      win.setAlwaysOnTop(true, isWin ? 'screen-saver' : 'floating', 1);
-      win.moveTop();
+      // Use 'floating' rather than 'screen-saver' to avoid colliding with Windows Start/Taskbar shell
+      win.setAlwaysOnTop(true, 'floating', 1);
     } else {
       win.setAlwaysOnTop(false);
     }
@@ -849,6 +1064,7 @@ function startApp() {
       maximizable: false,
       minimizable: false,
       fullscreenable: false,
+      focusable: false,
       autoHideMenuBar: true,
       skipTaskbar: true,
       title: '',
@@ -1485,6 +1701,7 @@ function startApp() {
       if (!mainWindow || mainWindow.isDestroyed()) return;
       if (settingsStore.getAll().pinned) return;
       stopDragLoop();
+      closeCustomContextMenu();
       isUserInteracting = true;
       applyIgnoreMouse(false);
       const cursor = screen.getCursorScreenPoint();
@@ -1575,28 +1792,42 @@ function startApp() {
       if (isWin) {
         sendToBridge({ cmd: 'list_windows' });
       }
-      isContextMenuOpen = true;
-      applyIgnoreMouse(false);
-      const safeMeta = isPlainObject(mediaMeta) ? mediaMeta : null;
-      const menu = buildContextMenu({
-        ...getSharedMenuOptions(),
-        mediaMeta: safeMeta,
-        latestMediaState,
-        onSendCommand: (cmd) => sendToBridge(cmd),
-        onSetPreferredSession: (appId) => {
-          const updated = settingsStore.update({ preferredAppId: appId });
-          sendToBridge({ cmd: 'set_session', appId });
-          applySettingSideEffects(updated);
-        },
-        onPickVideoFile: () => pickVideoFile(),
-        onResizeWidget: (size) => resizeWidgetKeepCenter(size)
-      });
-      menu.popup({
-        window: mainWindow,
-        callback: () => {
-          isContextMenuOpen = false;
+      if (isContextMenuOpen) {
+        closeCustomContextMenu();
+        return;
+      }
+      void openCustomContextMenu(mediaMeta);
+    });
+
+    ipcMain.on('ctx-menu:select', (evt, itemId) => {
+      if (!isContextMenuSender(evt)) return;
+      const cb = ctxMenuCallbacks.get(String(itemId || ''));
+      closeCustomContextMenu();
+      if (typeof cb === 'function') {
+        try {
+          cb();
+        } catch (err) {
+          console.error('[ctx-menu] action error:', err);
         }
-      });
+      }
+    });
+
+    ipcMain.on('ctx-menu:resize', (evt, size) => {
+      if (!isContextMenuSender(evt)) return;
+      if (!contextMenuWindow || contextMenuWindow.isDestroyed() || !isPlainObject(size)) return;
+      const w = Math.max(180, Math.min(540, Math.round(Number(size.width) || 248)));
+      const h = Math.max(60, Math.min(520, Math.round(Number(size.height) || 320)));
+      const wa = ctxMenuAnchor.workArea || screen.getPrimaryDisplay().workArea;
+      const nx = ctxMenuAnchor.direction === 'left'
+        ? Math.max(wa.x + 4, ctxMenuAnchor.x - w + 10)
+        : Math.min(wa.x + wa.width - w - 4, ctxMenuAnchor.x - 10);
+      const ny = Math.max(wa.y + 4, Math.min(wa.y + wa.height - h - 4, ctxMenuAnchor.y - 10));
+      contextMenuWindow.setBounds({ x: Math.round(nx), y: Math.round(ny), width: w, height: h });
+    });
+
+    ipcMain.on('ctx-menu:close', (evt) => {
+      if (!isContextMenuSender(evt)) return;
+      closeCustomContextMenu();
     });
 
     // --- Customizer Studio IPC ---
@@ -1821,6 +2052,11 @@ function startApp() {
 
     if (hitTestTimer) { clearInterval(hitTestTimer); hitTestTimer = null; }
     stopDragLoop();
+    stopCtxMenuDismissWatch();
+    if (contextMenuWindow && !contextMenuWindow.isDestroyed()) {
+      try { contextMenuWindow.destroy(); } catch {}
+      contextMenuWindow = null;
+    }
     if (revealFallbackTimer) { clearTimeout(revealFallbackTimer); revealFallbackTimer = null; }
     if (revealDelayTimer) { clearTimeout(revealDelayTimer); revealDelayTimer = null; }
     if (bridgeRestartTimer) { clearTimeout(bridgeRestartTimer); bridgeRestartTimer = null; }

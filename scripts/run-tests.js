@@ -164,7 +164,8 @@ if (!SYNTAX_ONLY) {
   await runSuite(2, 'HTML Local Asset Refs', () => {
     const htmlFiles = [
       path.join(ROOT, 'renderer', 'index.html'),
-      path.join(ROOT, 'renderer', 'customizer.html')
+      path.join(ROOT, 'renderer', 'customizer.html'),
+      path.join(ROOT, 'renderer', 'context-menu.html')
     ];
     const ignoredPrefixes = ['http://', 'https://', 'data:', 'blob:', 'vinyl-media:', 'file://', 'mailto:', '#'];
     const checked = [];
@@ -320,7 +321,8 @@ if (!SYNTAX_ONLY) {
 
     const preloadFiles = [
       path.join(ROOT, 'electron', 'preload.js'),
-      path.join(ROOT, 'electron', 'customizer-preload.js')
+      path.join(ROOT, 'electron', 'customizer-preload.js'),
+      path.join(ROOT, 'electron', 'context-menu-preload.js')
     ];
     const invokeRe = /ipcRenderer\.invoke\(\s*(['"`])([^'"`]+)\1/g;
     const sendRe = /ipcRenderer\.send\(\s*(['"`])([^'"`]+)\1/g;

@@ -36,6 +36,7 @@ public sealed class WindowLayerService : IDisposable
     private const long WsExTopMost = 0x00000008L;
     private const long WsExTransparent = 0x00000020L;
     private const long WsExToolWindow = 0x00000080L;
+    private const long WsExAppWindow = 0x00040000L;
     private const long WsExNoActivate = 0x08000000L;
 
     private const int DwmwaExtendedFrameBounds = 9;
@@ -187,6 +188,9 @@ public sealed class WindowLayerService : IDisposable
                     SwpNoMove | SwpNoSize | SwpNoZOrder | SwpNoActivate | SwpFrameChanged);
                 _dwmConfiguredHwnd = IntPtr.Zero;
             }
+
+            // Always behave as a true non-activating desktop widget (never steals focus / Alt-Tab / taskbar)
+            EnsureWidgetExStyles(hwnd);
 
             if (_dwmConfiguredHwnd != hwnd)
             {
@@ -472,7 +476,7 @@ public sealed class WindowLayerService : IDisposable
 
             if (mode == "top")
             {
-                SetNoActivate(vh, false);
+                SetNoActivate(vh, true);
                 if (!IsWindowVisible(vh))
                 {
                     ShowWindow(vh, SwShowNoActivate);
@@ -495,7 +499,7 @@ public sealed class WindowLayerService : IDisposable
             }
 
             // mode == "window"
-            SetNoActivate(vh, false);
+            SetNoActivate(vh, true);
 
             if (th == IntPtr.Zero || !IsWindow(th))
             {
@@ -675,17 +679,25 @@ public sealed class WindowLayerService : IDisposable
         }
     }
 
+    private static void EnsureWidgetExStyles(IntPtr hwnd)
+    {
+        long ex = GetWindowLongPtr(hwnd, GwlExStyle).ToInt64();
+        long desired = (ex | WsExToolWindow | WsExNoActivate) & ~WsExAppWindow;
+        if (desired != ex)
+        {
+            SetWindowLongPtr(hwnd, GwlExStyle, new IntPtr(desired));
+        }
+    }
+
     private static void SetNoActivate(IntPtr hwnd, bool enable)
     {
         long ex = GetWindowLongPtr(hwnd, GwlExStyle).ToInt64();
-        bool has = (ex & WsExNoActivate) != 0;
-        if (enable && !has)
+        long desired = enable
+            ? (ex | WsExNoActivate | WsExToolWindow) & ~WsExAppWindow
+            : (ex & ~WsExNoActivate);
+        if (desired != ex)
         {
-            SetWindowLongPtr(hwnd, GwlExStyle, new IntPtr(ex | WsExNoActivate));
-        }
-        else if (!enable && has)
-        {
-            SetWindowLongPtr(hwnd, GwlExStyle, new IntPtr(ex & ~WsExNoActivate));
+            SetWindowLongPtr(hwnd, GwlExStyle, new IntPtr(desired));
         }
     }
 

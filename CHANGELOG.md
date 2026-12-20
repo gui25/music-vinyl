@@ -4,6 +4,15 @@ All notable changes to **Music Vinyl** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), mapped to the repository's version tags and development cycles.
 
+## [1.0.2] — 2026-12-20
+
+### Fixed
+- **True Non-Activating Desktop Widget (`native/MediaBridge/WindowLayerService.cs`, `electron/main.js`)**: permanently applied `WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE` and cleared `WS_EX_APPWINDOW` across all layer modes (`top`, `window`, `wallpaper`), set `focusable: false` on the floating widget window, and switched `alwaysOnTop` level from `screen-saver` to `floating` so clicks, drags, and tab switches never steal focus or trigger Windows 11 DWM white bars or taskbar overlays.
+- **Custom Glassmorphic Context Menu (`electron/context-menu-preload.js`, `renderer/context-menu.*`, `electron/main.js`)**: replaced native Win32 `Menu.popup({ window: mainWindow })` (`TrackPopupMenuEx`, which called `SetForegroundWindow` on right-click) with a theme-reactive, non-activating `showInactive()` popup menu rendered entirely with `textContent` and strict CSP.
+- **Release CI (`release.yml`, `package.json`, `scripts/build-installer.js`)**: fixed `GH_REPO` on `publish-release`, stripped empty signing env vars for macOS, added `author.email` / `linux.maintainer` for `.deb`, and passed `--publish never` to `electron-builder`.
+
+---
+
 ## [1.0.1] — 2026-12-20
 
 ### Fixed
