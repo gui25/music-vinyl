@@ -1166,7 +1166,12 @@ function startApp() {
     if (!mainWindow || mainWindow.isDestroyed()) return;
     const s = settingsStore.getAll();
     const centered = computeCenteredBounds(s.size, screen.getPrimaryDisplay().workArea);
-    mainWindow.setPosition(centered.x, centered.y);
+    mainWindow.setBounds({
+      x: centered.x,
+      y: centered.y,
+      width: centered.width,
+      height: centered.height
+    });
     settingsStore.update({ x: centered.x, y: centered.y });
   }
 
@@ -1455,12 +1460,17 @@ function startApp() {
       isUserInteracting = true;
       applyIgnoreMouse(false);
       const cursor = screen.getCursorScreenPoint();
-      const [wx, wy] = mainWindow.getPosition();
+      const bounds = mainWindow.getBounds();
+      const expected = getWindowDimensions(settingsStore.getAll().size);
       dragOrigin = {
         cursorX: cursor.x,
         cursorY: cursor.y,
-        winX: wx,
-        winY: wy
+        winX: bounds.x,
+        winY: bounds.y,
+        winW: expected.width,
+        winH: expected.height,
+        lastX: bounds.x,
+        lastY: bounds.y
       };
     });
 
@@ -1470,7 +1480,16 @@ function startApp() {
       const cursor = screen.getCursorScreenPoint();
       const nx = Math.round(dragOrigin.winX + (cursor.x - dragOrigin.cursorX));
       const ny = Math.round(dragOrigin.winY + (cursor.y - dragOrigin.cursorY));
-      mainWindow.setPosition(nx, ny);
+      if (nx === dragOrigin.lastX && ny === dragOrigin.lastY) return;
+      dragOrigin.lastX = nx;
+      dragOrigin.lastY = ny;
+      // Use setBounds with fixed size (avoids Electron Windows 1.5x DPI setPosition +1px/move growth bug)
+      mainWindow.setBounds({
+        x: nx,
+        y: ny,
+        width: dragOrigin.winW,
+        height: dragOrigin.winH
+      });
     });
 
     ipcMain.on('window:drag-end', (evt) => {
@@ -1480,9 +1499,14 @@ function startApp() {
         dragOrigin = null;
         return;
       }
+      const { winW, winH } = dragOrigin;
       dragOrigin = null;
-      const [wx, wy] = mainWindow.getPosition();
-      settingsStore.update({ x: wx, y: wy });
+      const bounds = mainWindow.getBounds();
+      const safePos = ensureOnScreen(bounds.x, bounds.y, winW, winH, screen);
+      if (safePos.x !== bounds.x || safePos.y !== bounds.y) {
+        mainWindow.setBounds({ x: safePos.x, y: safePos.y, width: winW, height: winH });
+      }
+      settingsStore.update({ x: safePos.x, y: safePos.y });
     });
 
     ipcMain.handle('window:resize', (evt, newSize) => {

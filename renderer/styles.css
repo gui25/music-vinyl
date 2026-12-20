@@ -10,9 +10,10 @@
   --track-tilt-x: 0deg;
   --track-tilt-y: 0deg;
   --badge-left: 41.5%;
+  --badge-top: 10px;
   --badge-progress: 0;
   --hud-left: 41.5%;
-  --hud-bottom: 10px;
+  --hud-top: calc(100% - 44px);
 }
 
 * {
@@ -64,7 +65,7 @@ body {
    ========================================================= */
 .seek-badge {
   position: absolute;
-  top: 10px;
+  top: var(--badge-top, 10px);
   left: clamp(68px, var(--badge-left, 41.5%), calc(100% - 68px));
   transform: translate(-50%, -6px) scale(0.94);
   max-width: calc(100% - 16px);
@@ -231,7 +232,8 @@ body {
 .mini-hud {
   position: absolute;
   left: clamp(74px, var(--hud-left, 41.5%), calc(100% - 74px));
-  bottom: var(--hud-bottom, 10px);
+  top: var(--hud-top, calc(100% - 44px));
+  bottom: auto;
   transform: translate(-50%, 6px) scale(0.95);
   display: flex;
   align-items: center;

@@ -263,12 +263,22 @@
 
   function syncAnchorPositions() {
     const rootStyle = document.documentElement.style;
-    const { cx } = renderer.getDiscGeometry();
+    const { cx, cy, R } = renderer.getDiscGeometry();
     const w = renderer.cssWidth || window.innerWidth || 456;
+    const h = renderer.cssHeight || window.innerHeight || 401;
     const safeMin = Math.min(w * 0.5, 76);
     const clampedCx = clamp(cx, safeMin, Math.max(safeMin, w - safeMin));
+
+    // Anchor both seek-badge and mini-hud closely to the disc rim regardless of size/platterScale
+    const hudH = (miniHud && miniHud.offsetHeight) || 34;
+    const badgeH = (seekBadge && seekBadge.offsetHeight) || 30;
+    const hudTop = clamp(Math.round(cy + R + 8), 8, Math.max(8, h - hudH - 6));
+    const badgeTop = clamp(Math.round(cy - R - badgeH - 8), 6, Math.max(6, h - badgeH - 8));
+
     rootStyle.setProperty('--badge-left', `${Math.round(clampedCx)}px`);
+    rootStyle.setProperty('--badge-top', `${badgeTop}px`);
     rootStyle.setProperty('--hud-left', `${Math.round(clampedCx)}px`);
+    rootStyle.setProperty('--hud-top', `${hudTop}px`);
   }
 
   function setBadgeIcon(iconKey) {
