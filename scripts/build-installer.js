@@ -18,6 +18,12 @@ function runStep(cmd, cmdArgs, label, { shell = false } = {}) {
   console.log(`\n==> ${label}`);
   const env = { ...process.env };
   delete env.ELECTRON_RUN_AS_NODE;
+  // Empty signing env vars cause electron-builder on macOS to treat "" as cwd path
+  for (const k of ['CSC_LINK', 'CSC_KEY_PASSWORD', 'WIN_CSC_LINK', 'WIN_CSC_KEY_PASSWORD']) {
+    if (typeof env[k] === 'string' && env[k].trim() === '') {
+      delete env[k];
+    }
+  }
 
   const res = spawnSync(cmd, cmdArgs, {
     cwd: rootDir,
@@ -113,7 +119,7 @@ function resolveElectronBuilderCommand() {
 
 const builder = resolveElectronBuilderCommand();
 
-const builderArgs = [...builder.prefixArgs, `--${target}`];
+const builderArgs = [...builder.prefixArgs, `--${target}`, '--publish', 'never'];
 if (dirOnly) {
   builderArgs.push('--dir');
 }

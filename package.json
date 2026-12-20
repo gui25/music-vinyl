@@ -3,7 +3,10 @@
   "version": "1.0.1",
   "private": true,
   "description": "Floating aesthetic transparent vinyl widget with live SMTC artwork/controls, real-time audio scratching, and video-in-vinyl support.",
-  "author": "gui25",
+  "author": {
+    "name": "gui25",
+    "email": "gui25@users.noreply.github.com"
+  },
   "license": "MIT",
   "homepage": "https://github.com/gui25/music-vinyl#readme",
   "repository": {
@@ -105,6 +108,7 @@
     "linux": {
       "icon": "build/icon.png",
       "category": "AudioVideo",
+      "maintainer": "gui25 <gui25@users.noreply.github.com>",
       "target": [
         {
           "target": "AppImage",
