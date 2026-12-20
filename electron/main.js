@@ -12,6 +12,7 @@ const {
 const path = require('path');
 const fs = require('fs');
 const net = require('net');
+const crypto = require('crypto');
 const { spawn } = require('child_process');
 const {
   SettingsStore,
@@ -62,6 +63,52 @@ const ALLOWED_MEDIA_COMMANDS = new Set([
   'seek',
   'seek_and_resume'
 ]);
+
+const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+const PNG_DATA_URL_PREFIX = 'data:image/png;base64,';
+const STRICT_BASE64_RE = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
+const MAX_SHARE_CARD_BYTES = 10 * 1024 * 1024;
+const MAX_SHARE_CARD_BASE64_LEN = Math.ceil(MAX_SHARE_CARD_BYTES / 3) * 4 + 4;
+const MIN_SHARE_CARD_BYTES = 64;
+const WINDOWS_RESERVED_BASENAME_RE = /^(con|prn|aux|nul|com[0-9]|lpt[0-9]|conin\$|conout\$|clock\$)(\.|$)/i;
+
+let cachedThemeCodec = null;
+function loadThemeCodecSafe() {
+  if (cachedThemeCodec) return cachedThemeCodec;
+  try {
+    const mod = require('./theme-codec');
+    if (mod && typeof mod === 'object') {
+      cachedThemeCodec = mod;
+      return mod;
+    }
+  } catch (err) {
+    console.warn('[main] theme-codec unavailable:', err && err.message ? err.message : err);
+  }
+  return null;
+}
+
+function sanitizeShareCardFilename(suggestedName) {
+  const fallback = 'music-vinyl-card.png';
+  if (typeof suggestedName !== 'string') return fallback;
+  let name = suggestedName
+    .replace(/[\u0000-\u001f\u007f]/g, '')
+    .replace(/[\\/:*?"<>|]/g, '-')
+    .replace(/\.{2,}/g, '.')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/^[.\s-]+|[.\s-]+$/g, '');
+  if (!name) return fallback;
+  if (!/\.png$/i.test(name)) {
+    name = `${name}.png`;
+  }
+  if (name.length > 120) {
+    name = `${name.slice(0, 116).replace(/[.\s-]+$/g, '')}.png`;
+  }
+  if (!name || WINDOWS_RESERVED_BASENAME_RE.test(name)) {
+    return fallback;
+  }
+  return name;
+}
 
 const FALLBACK_THEME_CATALOG = [
   {
@@ -192,6 +239,7 @@ function startApp() {
   let lastIgnoreState = false;
   let isUserInteracting = false;
   let isContextMenuOpen = false;
+  let activeDialogCount = 0;
   let customHudBounds = null;
 
   let windowLoaded = false;
@@ -214,28 +262,32 @@ function startApp() {
     }
   }
 
+  function isSenderForWindow(event, win) {
+    if (
+      !event ||
+      !event.sender ||
+      !win ||
+      win.isDestroyed() ||
+      !win.webContents ||
+      win.webContents.isDestroyed() ||
+      event.sender !== win.webContents
+    ) {
+      return false;
+    }
+    const senderFrame = event.senderFrame;
+    const mainFrame = win.webContents.mainFrame;
+    if (senderFrame !== undefined && mainFrame !== undefined && senderFrame !== mainFrame) {
+      return false;
+    }
+    return true;
+  }
+
   function isMainSender(event) {
-    return Boolean(
-      event &&
-      event.sender &&
-      mainWindow &&
-      !mainWindow.isDestroyed() &&
-      mainWindow.webContents &&
-      !mainWindow.webContents.isDestroyed() &&
-      event.sender === mainWindow.webContents
-    );
+    return isSenderForWindow(event, mainWindow);
   }
 
   function isCustomizerSender(event) {
-    return Boolean(
-      event &&
-      event.sender &&
-      customizerWindow &&
-      !customizerWindow.isDestroyed() &&
-      customizerWindow.webContents &&
-      !customizerWindow.webContents.isDestroyed() &&
-      event.sender === customizerWindow.webContents
-    );
+    return isSenderForWindow(event, customizerWindow);
   }
 
   function isTrustedSender(event) {
@@ -1129,26 +1181,42 @@ function startApp() {
     return updated;
   }
 
+  function beginDialog() {
+    if (activeDialogCount === 0 && mainWindow && !mainWindow.isDestroyed() && mainWindow.isAlwaysOnTop()) {
+      enforceAlwaysOnTop(mainWindow, false);
+    }
+    activeDialogCount += 1;
+  }
+
+  function endDialog() {
+    activeDialogCount = Math.max(0, activeDialogCount - 1);
+    if (activeDialogCount === 0 && mainWindow && !mainWindow.isDestroyed()) {
+      if (settingsStore.getAll().layerMode === 'top') {
+        syncLayerWithBridge();
+      }
+    }
+  }
+
   async function pickVideoFile() {
     if (!mainWindow || mainWindow.isDestroyed()) return null;
     const t = getT();
-    const wasTop = mainWindow.isAlwaysOnTop();
-    if (wasTop) enforceAlwaysOnTop(mainWindow, false);
+    beginDialog();
 
-    const res = await dialog.showOpenDialog(mainWindow, {
-      title: t.dialogVideoTitle,
-      properties: ['openFile'],
-      filters: [
-        { name: t.dialogVideoFilter, extensions: ['mp4', 'webm', 'mov', 'mkv', 'm4v'] },
-        { name: t.dialogAllFiles, extensions: ['*'] }
-      ]
-    });
-
-    if (wasTop && mainWindow && !mainWindow.isDestroyed()) {
-      enforceAlwaysOnTop(mainWindow, true);
+    let res;
+    try {
+      res = await dialog.showOpenDialog(mainWindow, {
+        title: t.dialogVideoTitle,
+        properties: ['openFile'],
+        filters: [
+          { name: t.dialogVideoFilter, extensions: ['mp4', 'webm', 'mov', 'mkv', 'm4v'] },
+          { name: t.dialogAllFiles, extensions: ['*'] }
+        ]
+      });
+    } finally {
+      endDialog();
     }
 
-    if (res.canceled || res.filePaths.length === 0) {
+    if (!res || res.canceled || res.filePaths.length === 0) {
       return null;
     }
 
@@ -1156,6 +1224,92 @@ function startApp() {
     const updated = settingsStore.update({ videoPath: chosen });
     applySettingSideEffects(updated);
     return chosen;
+  }
+
+  async function saveShareCardPng(dataUrl, suggestedName) {
+    if (!mainWindow || mainWindow.isDestroyed()) {
+      return { ok: false, error: 'window_unavailable' };
+    }
+    if (typeof dataUrl !== 'string' || !dataUrl.startsWith(PNG_DATA_URL_PREFIX)) {
+      return { ok: false, error: 'invalid_data_url' };
+    }
+
+    const base64Payload = dataUrl.slice(PNG_DATA_URL_PREFIX.length);
+    if (!base64Payload || base64Payload.length > MAX_SHARE_CARD_BASE64_LEN) {
+      return { ok: false, error: 'invalid_size' };
+    }
+    if (!STRICT_BASE64_RE.test(base64Payload)) {
+      return { ok: false, error: 'invalid_base64' };
+    }
+
+    let pngBuffer;
+    try {
+      pngBuffer = Buffer.from(base64Payload, 'base64');
+    } catch {
+      return { ok: false, error: 'invalid_base64' };
+    }
+
+    if (pngBuffer.length <= MIN_SHARE_CARD_BYTES || pngBuffer.length > MAX_SHARE_CARD_BYTES) {
+      return { ok: false, error: 'invalid_size' };
+    }
+    if (!pngBuffer.subarray(0, 8).equals(PNG_SIGNATURE)) {
+      return { ok: false, error: 'invalid_png_signature' };
+    }
+    if (nativeImage && typeof nativeImage.createFromBuffer === 'function') {
+      try {
+        const img = nativeImage.createFromBuffer(pngBuffer);
+        if (!img || typeof img.isEmpty !== 'function' || img.isEmpty()) {
+          return { ok: false, error: 'invalid_png_image' };
+        }
+      } catch {
+        return { ok: false, error: 'invalid_png_image' };
+      }
+    }
+
+    const safeName = sanitizeShareCardFilename(suggestedName);
+    let defaultPath = safeName;
+    try {
+      const baseDir = app.getPath('pictures') || app.getPath('home');
+      if (baseDir) {
+        defaultPath = path.join(baseDir, safeName);
+      }
+    } catch {}
+
+    const t = getT();
+    beginDialog();
+
+    let res;
+    try {
+      res = await dialog.showSaveDialog(mainWindow, {
+        title: t.shareCard || 'Export Share Card PNG…',
+        defaultPath,
+        filters: [{ name: 'PNG Image', extensions: ['png'] }]
+      });
+    } finally {
+      endDialog();
+    }
+
+    if (!res || res.canceled || !res.filePath) {
+      return { ok: false, canceled: true };
+    }
+
+    const targetPath = res.filePath;
+    const tmpPath = `${targetPath}.${process.pid}.${crypto.randomBytes(6).toString('hex')}.tmp`;
+    let shouldCleanup = false;
+    try {
+      await fs.promises.writeFile(tmpPath, pngBuffer, { flag: 'wx' });
+      shouldCleanup = true;
+      await fs.promises.rename(tmpPath, targetPath);
+      shouldCleanup = false;
+      return { ok: true, path: targetPath };
+    } catch (err) {
+      if (shouldCleanup || (err && err.code !== 'EEXIST')) {
+        try {
+          await fs.promises.unlink(tmpPath);
+        } catch {}
+      }
+      return { ok: false, error: err && err.message ? err.message : 'write_failed' };
+    }
   }
 
   function getSharedMenuOptions() {
@@ -1185,6 +1339,7 @@ function startApp() {
         applySettingSideEffects(settingsStore.update({ lockPageTitle: checked }));
       },
       onChangeLanguage: (langCode) => changeLanguage(langCode),
+      onTriggerShareCard: () => safeSend(mainWindow, 'share-card:trigger'),
       onCenterWidget: () => centerWidget(),
       onQuit: () => app.quit()
     };
@@ -1344,6 +1499,19 @@ function startApp() {
       return pickVideoFile();
     });
 
+    ipcMain.handle('theme:apply', (evt, themeId) => {
+      if (!isTrustedSender(evt)) return null;
+      if (typeof themeId !== 'string' || !themeId.trim()) {
+        return settingsStore.getAll();
+      }
+      return applyThemeById(themeId.trim());
+    });
+
+    ipcMain.handle('share-card:save', async (evt, dataUrl, suggestedName) => {
+      if (!isMainSender(evt)) return { ok: false, error: 'unauthorized' };
+      return saveShareCardPng(dataUrl, suggestedName);
+    });
+
     ipcMain.on('context-menu:show', (evt, mediaMeta) => {
       if (!isMainSender(evt)) return;
       if (!mainWindow || mainWindow.isDestroyed()) return;
@@ -1402,7 +1570,10 @@ function startApp() {
 
     ipcMain.handle('customizer:apply-theme', (evt, themeId) => {
       if (!isCustomizerSender(evt)) return null;
-      return applyThemeById(themeId);
+      if (typeof themeId !== 'string' || !themeId.trim()) {
+        return settingsStore.getAll();
+      }
+      return applyThemeById(themeId.trim());
     });
 
     ipcMain.handle('customizer:save-preset', (evt, payload) => {
@@ -1464,6 +1635,71 @@ function startApp() {
       const updated = settingsStore.update({ ...VISUAL_DEFAULTS });
       applySettingSideEffects(updated);
       return updated;
+    });
+
+    ipcMain.handle('customizer:export-theme-code', (evt, name) => {
+      if (!isCustomizerSender(evt)) return { ok: false, code: null, name: null, error: 'unauthorized' };
+      const codec = loadThemeCodecSafe();
+      if (!codec || typeof codec.encodeThemeCode !== 'function') {
+        return { ok: false, code: null, name: null, error: 'codec_unavailable' };
+      }
+      try {
+        const result = codec.encodeThemeCode(name, settingsStore.getAll(), ALLOWED_VISUAL_KEYS);
+        if (result && result.ok) {
+          return {
+            ok: true,
+            code: result.code,
+            name: result.name,
+            error: null
+          };
+        }
+        return {
+          ok: false,
+          code: null,
+          name: result && typeof result.name === 'string' ? result.name : null,
+          error: (result && result.error) || 'encode_failed'
+        };
+      } catch (err) {
+        return {
+          ok: false,
+          code: null,
+          name: null,
+          error: err && err.message ? err.message : 'encode_failed'
+        };
+      }
+    });
+
+    ipcMain.handle('customizer:import-theme-code', (evt, code) => {
+      if (!isCustomizerSender(evt)) return { ok: false, error: 'unauthorized' };
+      const codec = loadThemeCodecSafe();
+      if (!codec || typeof codec.decodeThemeCode !== 'function') {
+        return { ok: false, error: 'codec_unavailable' };
+      }
+      try {
+        const decoded = codec.decodeThemeCode(
+          code,
+          (raw) => (
+            typeof settingsStore.sanitizePartial === 'function'
+              ? settingsStore.sanitizePartial(raw, { allowlist: ALLOWED_VISUAL_KEYS })
+              : sanitizePartial(raw, { allowlist: ALLOWED_VISUAL_KEYS })
+          ),
+          ALLOWED_VISUAL_KEYS
+        );
+        if (!decoded || !decoded.ok || !isPlainObject(decoded.settings)) {
+          return { ok: false, error: (decoded && decoded.error) || 'decode_failed' };
+        }
+        const updated = commitSettings({ ...decoded.settings, themeId: 'custom' });
+        return {
+          ok: true,
+          name: decoded.name,
+          settings: updated
+        };
+      } catch (err) {
+        return {
+          ok: false,
+          error: err && err.message ? err.message : 'decode_failed'
+        };
+      }
     });
 
     ipcMain.on('customizer:minimize', (evt) => {

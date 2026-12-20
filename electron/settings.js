@@ -83,6 +83,7 @@ const DEFAULT_SETTINGS = {
   lockPageTitle: true,
   pinned: false,
   clickThroughLock: false,
+  obsCleanMode: false,
   artMode: 'picture', // 'picture' | 'blend' | 'classic'
   showTonearm: true,
   showTrackToast: true,
@@ -300,6 +301,7 @@ function sanitizeValue(key, value, allowlists) {
     case 'lockPageTitle':
     case 'pinned':
     case 'clickThroughLock':
+    case 'obsCleanMode':
     case 'showTonearm':
     case 'showTrackToast':
     case 'videoRotate':
@@ -484,6 +486,7 @@ class SettingsStore {
     d.lockPageTitle = Boolean(d.lockPageTitle);
     d.pinned = Boolean(d.pinned);
     d.clickThroughLock = Boolean(d.clickThroughLock);
+    d.obsCleanMode = Boolean(d.obsCleanMode);
     d.showTonearm = Boolean(d.showTonearm);
     d.showTrackToast = Boolean(d.showTrackToast);
     d.videoRotate = Boolean(d.videoRotate);

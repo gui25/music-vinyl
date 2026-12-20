@@ -42,6 +42,8 @@
     toastVideoError: 'Video unavailable',
     toastBridgeOffline: 'Bridge disconnected',
     toastBridgeOnline: 'Bridge connected',
+    shareCardSaved: 'Share card saved!',
+    shareCardFailed: 'Could not export share card.',
     artPictureShort: 'Picture Disc',
     artBlendShort: 'Translucent Cover',
     artClassicShort: 'Classic Black'
@@ -89,6 +91,7 @@
     opacity: 1,
     trackTilt: 0,
     platterScale: 1.0,
+    obsCleanMode: false,
     language: 'pt-BR'
   };
 
@@ -123,9 +126,11 @@
   let videoFailedPath = null;
   let videoLoadToken = 0;
 
-  // Optimistic play/pause state during tonearm animation or scratch
+  // Optimistic play/pause & theme cycle state
   let optimisticPlaying = null;
   let optimisticUntil = 0;
+  let pendingThemeId = null;
+  let themeCycleToken = 0;
 
   // Scratching state
   let isScratching = false;
@@ -279,7 +284,7 @@
   }
 
   function showToast(iconKey, title, detail = '', durationMs = 1750, progressRatio = null) {
-    if (isScratching) return;
+    if (isScratching || settings.obsCleanMode) return;
     const badgeStyle = renderer.getTheme().ui.badgeStyle;
     if (badgeStyle === 'hidden') return;
 
@@ -342,7 +347,7 @@
       clearTimeout(hudHideTimer);
       hudHideTimer = null;
     }
-    if (!settings.showMiniControls || settings.clickThroughLock || isScratching || isDraggingWindow) {
+    if (!settings.showMiniControls || settings.clickThroughLock || settings.obsCleanMode || isScratching || isDraggingWindow) {
       miniHud.classList.remove('visible');
       miniHud.setAttribute('aria-hidden', 'true');
       reportHudBounds(false);
@@ -452,6 +457,12 @@
     const platterScale = clamp(Number.isFinite(settings.platterScale) ? settings.platterScale : 1.0, 0.7, 1.2);
     settings.platterScale = platterScale;
 
+    const obsClean = Boolean(settings.obsCleanMode);
+    document.body.classList.toggle('obs-clean', obsClean);
+    if (typeof renderer.setObsCleanMode === 'function') {
+      renderer.setObsCleanMode(obsClean);
+    }
+
     renderer.setTheme(settings.themeId || 'obsidian-studio', settings.themeOverrides || null);
     renderer.resize(settings.size, platterScale);
     syncThemeCssVars();
@@ -476,10 +487,13 @@
       loadVideo(null);
     }
 
-    if (!settings.showMiniControls || settings.clickThroughLock) {
+    if (obsClean || !settings.showMiniControls || settings.clickThroughLock) {
       miniHud.classList.remove('visible');
       miniHud.setAttribute('aria-hidden', 'true');
       reportHudBounds(false);
+      if (obsClean) {
+        hideToast();
+      }
     } else if (isHoveringWidget || isHoveringHud) {
       showMiniHud();
     }
@@ -555,12 +569,733 @@
         ? window.VINYL_THEMES.map((th) => th.id || th)
         : FALLBACK_THEME_IDS);
     if (!ids.length) return;
-    const idx = ids.indexOf(settings.themeId);
+    const baseId = pendingThemeId || settings.themeId;
+    const idx = ids.indexOf(baseId);
     const nextId = ids[(idx + 1) % ids.length];
-    await window.vinylAPI.updateSettings({ themeId: nextId });
+    pendingThemeId = nextId;
+    const token = ++themeCycleToken;
+
     const theme = renderer.setTheme(nextId, settings.themeOverrides);
     syncThemeCssVars();
     showToast('palette', t.toastTheme || 'Theme', theme.name || nextId, 1500);
+
+    try {
+      if (typeof window.vinylAPI?.applyTheme === 'function') {
+        await window.vinylAPI.applyTheme(nextId);
+      } else {
+        await window.vinylAPI.updateSettings({ themeId: nextId });
+      }
+    } catch {
+      if (themeCycleToken === token) {
+        pendingThemeId = null;
+        renderer.setTheme(settings.themeId || 'obsidian-studio', settings.themeOverrides || null);
+        syncThemeCssVars();
+      }
+      return;
+    }
+    if (themeCycleToken === token) {
+      settings.themeId = nextId;
+      pendingThemeId = null;
+    }
+  }
+
+  function hexToRgba(hex, alpha, fallback = '242, 234, 214') {
+    if (typeof hex !== 'string') return `rgba(${fallback}, ${alpha})`;
+    const s = hex.trim();
+    if (s.startsWith('#')) {
+      const h = s.slice(1);
+      if (h.length === 3) {
+        const r = parseInt(h[0] + h[0], 16) || 0;
+        const g = parseInt(h[1] + h[1], 16) || 0;
+        const b = parseInt(h[2] + h[2], 16) || 0;
+        return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+      }
+      if (h.length >= 6) {
+        const r = parseInt(h.slice(0, 2), 16) || 0;
+        const g = parseInt(h.slice(2, 4), 16) || 0;
+        const b = parseInt(h.slice(4, 6), 16) || 0;
+        return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+      }
+    }
+    const m = s.match(/rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)/i);
+    if (m) {
+      return `rgba(${Math.round(Number(m[1]) || 0)}, ${Math.round(Number(m[2]) || 0)}, ${Math.round(Number(m[3]) || 0)}, ${alpha})`;
+    }
+    return `rgba(${fallback}, ${alpha})`;
+  }
+
+  function ellipsizeText(ctx, text, maxWidth) {
+    const clean = String(text || '').trim();
+    if (!clean) return '';
+    if (ctx.measureText(clean).width <= maxWidth) return clean;
+    const chars = Array.from(clean);
+    const ellipsis = '…';
+    if (ctx.measureText(ellipsis).width > maxWidth) return '';
+    let low = 0;
+    let high = chars.length;
+    while (low < high) {
+      const mid = Math.ceil((low + high) / 2);
+      const candidate = chars.slice(0, mid).join('').trimEnd() + ellipsis;
+      if (ctx.measureText(candidate).width <= maxWidth) {
+        low = mid;
+      } else {
+        high = mid - 1;
+      }
+    }
+    return low > 0 ? chars.slice(0, low).join('').trimEnd() + ellipsis : ellipsis;
+  }
+
+  function buildShareCardFileName(title, artist) {
+    const raw = [title, artist].filter(Boolean).join(' - ') || 'music-vinyl-now-playing';
+    const safe = raw
+      .replace(/[\\/:*?"<>|]+/g, '')
+      .replace(/\s+/g, '-')
+      .replace(/-+/g, '-')
+      .replace(/^-|-$/g, '')
+      .slice(0, 64);
+    return `${safe || 'music-vinyl'}-card.png`;
+  }
+
+  function drawShareCardSpindle(ctx, cx, cy, discR, accentHex, hwCfg) {
+    const holeR = Math.max(9, discR * 0.044);
+    const style = String((hwCfg && hwCfg.spindle) || 'classic-chrome').toLowerCase();
+    const st = hwCfg && hwCfg.spindleTheme;
+
+    ctx.save();
+    ctx.fillStyle = (st && st.holeColor) || '#09090c';
+    ctx.beginPath();
+    ctx.arc(cx, cy, holeR * 1.48, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (style === 'gold-cap') {
+      const capGrad = ctx.createRadialGradient(cx - holeR * 0.35, cy - holeR * 0.35, holeR * 0.1, cx, cy, holeR * 1.25);
+      capGrad.addColorStop(0, '#fff2b8');
+      capGrad.addColorStop(0.55, '#d4a644');
+      capGrad.addColorStop(1, '#5e4212');
+      ctx.fillStyle = capGrad;
+      ctx.beginPath();
+      ctx.arc(cx, cy, holeR * 1.22, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (style === 'minimal-dot') {
+      ctx.fillStyle = hexToRgba(accentHex, 0.94);
+      ctx.beginPath();
+      ctx.arc(cx, cy, holeR * 0.72, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (style === 'led-ring') {
+      ctx.strokeStyle = hexToRgba(accentHex, 0.35);
+      ctx.lineWidth = holeR * 0.72;
+      ctx.beginPath();
+      ctx.arc(cx, cy, holeR * 1.36, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = hexToRgba(accentHex, 0.95);
+      ctx.lineWidth = Math.max(2.2, holeR * 0.24);
+      ctx.beginPath();
+      ctx.arc(cx, cy, holeR * 1.32, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.fillStyle = '#18191e';
+      ctx.beginPath();
+      ctx.arc(cx, cy, holeR * 0.88, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (style === 'vinyl-core') {
+      ctx.fillStyle = '#14151a';
+      ctx.beginPath();
+      ctx.arc(cx, cy, holeR * 1.1, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.24)';
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+    } else if (style === 'diamond') {
+      const s = holeR * 1.35;
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(Math.PI * 0.25);
+      const dGrad = ctx.createLinearGradient(-s, -s, s, s);
+      dGrad.addColorStop(0, '#ffffff');
+      dGrad.addColorStop(0.48, hexToRgba(accentHex, 0.95));
+      dGrad.addColorStop(1, '#5d6b8a');
+      ctx.fillStyle = dGrad;
+      ctx.beginPath();
+      ctx.moveTo(0, -s);
+      ctx.lineTo(s * 0.85, 0);
+      ctx.lineTo(0, s);
+      ctx.lineTo(-s * 0.85, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.65)';
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+      ctx.restore();
+    } else {
+      const pc = st && Array.isArray(st.pinColors) && st.pinColors.length >= 3
+        ? st.pinColors
+        : ['#f0f1f4', '#8c9099', '#32343a'];
+      const pinGrad = ctx.createRadialGradient(cx - holeR * 0.35, cy - holeR * 0.35, holeR * 0.1, cx, cy, holeR);
+      pinGrad.addColorStop(0, pc[0]);
+      pinGrad.addColorStop(0.55, pc[1]);
+      pinGrad.addColorStop(1, pc[2]);
+      ctx.fillStyle = pinGrad;
+      ctx.beginPath();
+      ctx.arc(cx, cy, holeR, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function drawProceduralShareDisc(ctx, cx, cy, discR, accentHex, secondaryHex, theme, includeArt) {
+    const discCfg = theme.disc || {};
+    const hwCfg = theme.hardware || {};
+    const style = String(discCfg.style || 'classic-black').toLowerCase();
+    const baseHex = discCfg.baseColor || (theme.colors && theme.colors.platterBg) || '#0e0f14';
+    const discSecHex = discCfg.secondaryColor || secondaryHex;
+    const discAccHex = discCfg.accentColor || accentHex;
+    const isLightDisc = (
+      style === 'clear-crystal' ||
+      style === 'clear' ||
+      style === 'gold-foil' ||
+      style === 'gold' ||
+      style === 'holographic' ||
+      style === 'chrome' ||
+      discCfg.grooveTone === 'light'
+    );
+    const sheenOpacity = clamp(Number.isFinite(discCfg.sheenOpacity) ? discCfg.sheenOpacity : 0.85, 0, 1);
+    const iridescence = clamp(Number.isFinite(discCfg.iridescence) ? discCfg.iridescence : 0, 0, 1);
+
+    // Deterministic seeded PRNG for splatter/marble patterns
+    let seed = 2166136261 >>> 0;
+    const seedSrc = `${theme.id || 'vinyl'}|${style}`;
+    for (let i = 0; i < seedSrc.length; i++) {
+      seed ^= seedSrc.charCodeAt(i);
+      seed = Math.imul(seed, 16777619);
+    }
+    const rand = () => {
+      seed = (seed + 0x6D2B79F5) >>> 0;
+      let tVal = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+      tVal = (tVal + Math.imul(tVal ^ (tVal >>> 7), 61 | tVal)) ^ tVal;
+      return ((tVal ^ (tVal >>> 14)) >>> 0) / 4294967296;
+    };
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, discR, 0, Math.PI * 2);
+    ctx.clip();
+
+    // 1. Native-resolution theme material base
+    if (style === 'clear-crystal' || style === 'clear') {
+      const grad = ctx.createRadialGradient(cx - discR * 0.2, cy - discR * 0.2, discR * 0.08, cx, cy, discR);
+      grad.addColorStop(0, 'rgba(244, 250, 255, 0.72)');
+      grad.addColorStop(0.5, hexToRgba(discSecHex, 0.42, '200, 228, 255'));
+      grad.addColorStop(0.86, hexToRgba(discAccHex, 0.56, '180, 218, 255'));
+      grad.addColorStop(1, 'rgba(255, 255, 255, 0.78)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(cx - discR, cy - discR, discR * 2, discR * 2);
+
+      for (let i = 0; i < 6; i++) {
+        ctx.strokeStyle = `rgba(255, 255, 255, ${(0.14 + rand() * 0.14).toFixed(3)})`;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(cx, cy, discR * (0.42 + i * 0.09), 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    } else if (style === 'gold-foil' || style === 'gold') {
+      const grad = ctx.createRadialGradient(cx - discR * 0.16, cy - discR * 0.18, discR * 0.08, cx, cy, discR);
+      grad.addColorStop(0, '#fff0ad');
+      grad.addColorStop(0.42, '#d8aa4a');
+      grad.addColorStop(0.78, '#9b7024');
+      grad.addColorStop(1, '#5d3f10');
+      ctx.fillStyle = grad;
+      ctx.fillRect(cx - discR, cy - discR, discR * 2, discR * 2);
+
+      if (typeof ctx.createConicGradient === 'function') {
+        const conic = ctx.createConicGradient(0.45, cx, cy);
+        conic.addColorStop(0.0, 'rgba(255, 248, 212, 0.30)');
+        conic.addColorStop(0.2, 'rgba(82, 48, 10, 0.22)');
+        conic.addColorStop(0.4, 'rgba(255, 232, 148, 0.34)');
+        conic.addColorStop(0.65, 'rgba(92, 56, 12, 0.24)');
+        conic.addColorStop(0.85, 'rgba(255, 242, 180, 0.30)');
+        conic.addColorStop(1.0, 'rgba(255, 248, 212, 0.30)');
+        ctx.fillStyle = conic;
+        ctx.fillRect(cx - discR, cy - discR, discR * 2, discR * 2);
+      }
+    } else if (style === 'holographic' || style === 'chrome') {
+      ctx.fillStyle = '#252836';
+      ctx.fillRect(cx - discR, cy - discR, discR * 2, discR * 2);
+      if (typeof ctx.createConicGradient === 'function') {
+        const holo = ctx.createConicGradient(-0.3, cx, cy);
+        holo.addColorStop(0.00, '#ff77c8');
+        holo.addColorStop(0.16, '#ffd27a');
+        holo.addColorStop(0.32, '#8effc1');
+        holo.addColorStop(0.50, '#72d5ff');
+        holo.addColorStop(0.68, '#b388ff');
+        holo.addColorStop(0.84, '#ff7aa8');
+        holo.addColorStop(1.00, '#ff77c8');
+        ctx.save();
+        ctx.globalAlpha = 0.78;
+        ctx.fillStyle = holo;
+        ctx.fillRect(cx - discR, cy - discR, discR * 2, discR * 2);
+        ctx.restore();
+      }
+      const depth = ctx.createRadialGradient(cx, cy, discR * 0.16, cx, cy, discR);
+      depth.addColorStop(0, 'rgba(255, 255, 255, 0.38)');
+      depth.addColorStop(0.5, 'rgba(255, 255, 255, 0.04)');
+      depth.addColorStop(1, 'rgba(18, 16, 30, 0.42)');
+      ctx.fillStyle = depth;
+      ctx.fillRect(cx - discR, cy - discR, discR * 2, discR * 2);
+    } else if (style === 'marble-swirl' || style === 'marble') {
+      ctx.fillStyle = baseHex;
+      ctx.fillRect(cx - discR, cy - discR, discR * 2, discR * 2);
+      for (let i = 0; i < 16; i++) {
+        const a = rand() * Math.PI * 2;
+        const rr = discR * (0.28 + rand() * 0.62);
+        const mx = cx + Math.cos(a) * rr * 0.45;
+        const my = cy + Math.sin(a) * rr * 0.45;
+        const col = i % 3 === 0 ? discAccHex : discSecHex;
+        const mGrad = ctx.createRadialGradient(mx, my, discR * 0.02, mx, my, discR * (0.36 + rand() * 0.32));
+        mGrad.addColorStop(0, hexToRgba(col, 0.34 + rand() * 0.22));
+        mGrad.addColorStop(0.55, hexToRgba(col, 0.12));
+        mGrad.addColorStop(1, hexToRgba(col, 0));
+        ctx.fillStyle = mGrad;
+        ctx.beginPath();
+        ctx.arc(mx, my, discR * 0.72, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (style === 'neon-splatter' || style === 'splatter') {
+      ctx.fillStyle = baseHex;
+      ctx.fillRect(cx - discR, cy - discR, discR * 2, discR * 2);
+      const palette = Array.isArray(discCfg.splatterColors) && discCfg.splatterColors.length
+        ? discCfg.splatterColors
+        : [discAccHex, discSecHex, '#ffffff'];
+      ctx.lineCap = 'round';
+      for (let i = 0; i < 36; i++) {
+        const a = rand() * Math.PI * 2;
+        const r0 = discR * (0.32 + rand() * 0.22);
+        const r1 = discR * (0.60 + rand() * 0.38);
+        ctx.strokeStyle = hexToRgba(palette[i % palette.length], 0.56 + rand() * 0.32);
+        ctx.lineWidth = 2 + rand() * 7;
+        ctx.beginPath();
+        ctx.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0);
+        ctx.lineTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
+        ctx.stroke();
+      }
+      for (let i = 0; i < 64; i++) {
+        const a = rand() * Math.PI * 2;
+        const rr = discR * (0.36 + rand() * 0.60);
+        ctx.fillStyle = hexToRgba(palette[i % palette.length], 0.60 + rand() * 0.30);
+        ctx.beginPath();
+        ctx.arc(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr, 2 + rand() * 7.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (style === 'translucent-smoke' || style === 'translucent') {
+      const grad = ctx.createRadialGradient(cx - discR * 0.16, cy - discR * 0.18, discR * 0.08, cx, cy, discR);
+      grad.addColorStop(0, hexToRgba(discAccHex, 0.34));
+      grad.addColorStop(0.45, hexToRgba(baseHex, 0.88, '18, 19, 26'));
+      grad.addColorStop(1, '#07070c');
+      ctx.fillStyle = grad;
+      ctx.fillRect(cx - discR, cy - discR, discR * 2, discR * 2);
+      ctx.strokeStyle = hexToRgba(discAccHex, 0.24);
+      ctx.lineWidth = discR * 0.06;
+      ctx.beginPath();
+      ctx.arc(cx, cy, discR * 0.74, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (style === 'gradient') {
+      const grad = ctx.createLinearGradient(cx - discR, cy - discR, cx + discR, cy + discR);
+      grad.addColorStop(0, baseHex);
+      grad.addColorStop(0.52, discSecHex);
+      grad.addColorStop(1, discAccHex);
+      ctx.fillStyle = grad;
+      ctx.fillRect(cx - discR, cy - discR, discR * 2, discR * 2);
+    } else if (style === 'matte-obsidian' || style === 'matte') {
+      const grad = ctx.createRadialGradient(cx - discR * 0.12, cy - discR * 0.14, discR * 0.06, cx, cy, discR);
+      grad.addColorStop(0, '#22232a');
+      grad.addColorStop(0.62, '#131419');
+      grad.addColorStop(1, '#09090d');
+      ctx.fillStyle = grad;
+      ctx.fillRect(cx - discR, cy - discR, discR * 2, discR * 2);
+    } else {
+      const grad = ctx.createRadialGradient(cx - discR * 0.18, cy - discR * 0.18, discR * 0.08, cx, cy, discR);
+      grad.addColorStop(0, '#282a36');
+      grad.addColorStop(0.58, baseHex);
+      grad.addColorStop(1, '#060609');
+      ctx.fillStyle = grad;
+      ctx.fillRect(cx - discR, cy - discR, discR * 2, discR * 2);
+    }
+
+    // 2. Live album artwork compositing (respects artMode, safe CORS/taint guard)
+    const artMode = settings.artMode || 'picture';
+    const labelR = discR * 0.365;
+    let drewArt = false;
+
+    if (includeArt && renderer.currentArtCanvas) {
+      try {
+        ctx.save();
+        if (artMode === 'picture') {
+          ctx.globalAlpha = isLightDisc ? 0.84 : 0.94;
+          ctx.drawImage(renderer.currentArtCanvas, cx - discR, cy - discR, discR * 2, discR * 2);
+          ctx.globalAlpha = 1;
+          const vig = ctx.createRadialGradient(cx, cy, discR * 0.25, cx, cy, discR);
+          vig.addColorStop(0, 'rgba(0, 0, 0, 0.04)');
+          vig.addColorStop(0.75, 'rgba(0, 0, 0, 0.18)');
+          vig.addColorStop(1, 'rgba(0, 0, 0, 0.48)');
+          ctx.fillStyle = vig;
+          ctx.fillRect(cx - discR, cy - discR, discR * 2, discR * 2);
+        } else if (artMode === 'blend') {
+          ctx.globalAlpha = 0.44;
+          ctx.drawImage(renderer.currentArtCanvas, cx - discR, cy - discR, discR * 2, discR * 2);
+          ctx.globalAlpha = 1;
+        }
+        ctx.restore();
+        drewArt = true;
+      } catch {
+        drewArt = false;
+      }
+    }
+
+    // 3. Concentric micro-grooves tuned to light vs dark disc material
+    const grooveCount = 112;
+    for (let i = 0; i < grooveCount; i++) {
+      const ratio = 0.365 + (i / (grooveCount - 1)) * 0.608;
+      const isTrackGap = i === 29 || i === 61 || i === 88;
+      if (isTrackGap) {
+        ctx.strokeStyle = isLightDisc ? 'rgba(0, 0, 0, 0.22)' : 'rgba(0, 0, 0, 0.46)';
+        ctx.lineWidth = 2.1;
+      } else if (i % 3 === 0) {
+        ctx.strokeStyle = isLightDisc
+          ? 'rgba(255, 255, 255, 0.14)'
+          : (drewArt && artMode === 'picture' ? 'rgba(255, 255, 255, 0.068)' : 'rgba(255, 255, 255, 0.055)');
+        ctx.lineWidth = 0.95;
+      } else {
+        ctx.strokeStyle = isLightDisc
+          ? 'rgba(0, 0, 0, 0.10)'
+          : (drewArt && artMode === 'picture' ? 'rgba(0, 0, 0, 0.19)' : 'rgba(0, 0, 0, 0.30)');
+        ctx.lineWidth = 1.0;
+      }
+      ctx.beginPath();
+      ctx.arc(cx, cy, discR * ratio, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // 4. Center label (artwork for classic/picture fallback, or themed gradient label)
+    if (artMode === 'classic' || !drewArt) {
+      let drewLabelArt = false;
+      if (includeArt && renderer.currentArtCanvas && artMode === 'classic') {
+        try {
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(cx, cy, labelR, 0, Math.PI * 2);
+          ctx.clip();
+          ctx.drawImage(renderer.currentArtCanvas, cx - labelR, cy - labelR, labelR * 2, labelR * 2);
+          ctx.restore();
+          drewLabelArt = true;
+        } catch {
+          drewLabelArt = false;
+        }
+      }
+
+      if (!drewLabelArt) {
+        const labelStops = Array.isArray(discCfg.labelColors) && discCfg.labelColors.length >= 2
+          ? discCfg.labelColors
+          : [discAccHex, discSecHex];
+        const lblGrad = ctx.createLinearGradient(cx - labelR, cy - labelR, cx + labelR, cy + labelR);
+        labelStops.forEach((col, idx) => {
+          lblGrad.addColorStop(idx / (labelStops.length - 1), col);
+        });
+        ctx.fillStyle = lblGrad;
+        ctx.beginPath();
+        ctx.arc(cx, cy, labelR, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.24)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(cx, cy, labelR * 0.84, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    } else {
+      // Subtle runout bezel ring around the center spindle area for picture/blend modes
+      ctx.strokeStyle = isLightDisc ? 'rgba(255, 255, 255, 0.26)' : 'rgba(255, 255, 255, 0.14)';
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.arc(cx, cy, labelR, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // 5. Anisotropic studio specular sheen + optional iridescence
+    if (sheenOpacity > 0.02) {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0.32, sheenOpacity);
+      if (typeof ctx.createConicGradient === 'function') {
+        const conic = ctx.createConicGradient(-0.72, cx, cy);
+        conic.addColorStop(0.00, 'rgba(255, 255, 255, 0.0)');
+        conic.addColorStop(0.07, iridescence > 0.1 ? `rgba(140, 224, 255, ${(0.08 + iridescence * 0.14).toFixed(3)})` : 'rgba(185, 215, 255, 0.05)');
+        conic.addColorStop(0.13, 'rgba(255, 255, 255, 0.22)');
+        conic.addColorStop(0.19, iridescence > 0.1 ? `rgba(255, 160, 226, ${(0.08 + iridescence * 0.14).toFixed(3)})` : 'rgba(255, 224, 185, 0.06)');
+        conic.addColorStop(0.28, 'rgba(255, 255, 255, 0.0)');
+        conic.addColorStop(0.50, 'rgba(255, 255, 255, 0.0)');
+        conic.addColorStop(0.57, iridescence > 0.1 ? `rgba(165, 255, 212, ${(0.07 + iridescence * 0.12).toFixed(3)})` : 'rgba(185, 215, 255, 0.045)');
+        conic.addColorStop(0.63, 'rgba(255, 255, 255, 0.19)');
+        conic.addColorStop(0.69, iridescence > 0.1 ? `rgba(255, 214, 145, ${(0.07 + iridescence * 0.12).toFixed(3)})` : 'rgba(255, 224, 185, 0.05)');
+        conic.addColorStop(0.78, 'rgba(255, 255, 255, 0.0)');
+        conic.addColorStop(1.00, 'rgba(255, 255, 255, 0.0)');
+        ctx.fillStyle = conic;
+      } else {
+        const sheenGrad = ctx.createLinearGradient(cx - discR, cy - discR, cx + discR, cy + discR);
+        sheenGrad.addColorStop(0, 'rgba(255,255,255,0.16)');
+        sheenGrad.addColorStop(0.45, 'rgba(255,255,255,0)');
+        sheenGrad.addColorStop(0.55, 'rgba(255,255,255,0)');
+        sheenGrad.addColorStop(1, 'rgba(255,255,255,0.12)');
+        ctx.fillStyle = sheenGrad;
+      }
+      ctx.fillRect(cx - discR, cy - discR, discR * 2, discR * 2);
+      ctx.restore();
+    }
+
+    ctx.restore();
+
+    // 6. Subtle glowing outer rim ring
+    ctx.save();
+    ctx.strokeStyle = hexToRgba(accentHex, isLightDisc ? 0.24 : 0.16);
+    ctx.lineWidth = 8;
+    ctx.beginPath();
+    ctx.arc(cx, cy, discR + 1, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.strokeStyle = discCfg.edgeRingColor || hexToRgba(accentHex, isLightDisc ? 0.62 : 0.48);
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.arc(cx, cy, discR, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+
+    // 7. Optional delicate progress arc ring
+    const arcCfg = discCfg.progressArc;
+    const dur = mediaState.durationSec || 0;
+    const progress = dur > 0 ? clamp(getInterpolatedPosition() / dur, 0, 1) : 0;
+    if (arcCfg && arcCfg.enabled) {
+      const arcR = discR + 14;
+      const startAngle = -Math.PI * 0.5;
+      const endAngle = startAngle + progress * Math.PI * 2;
+      ctx.save();
+      ctx.strokeStyle = arcCfg.trackColor || 'rgba(255, 255, 255, 0.14)';
+      ctx.lineWidth = 2.8;
+      ctx.beginPath();
+      ctx.arc(cx, cy, arcR, 0, Math.PI * 2);
+      ctx.stroke();
+
+      if (progress > 0.004) {
+        const arcGrad = ctx.createLinearGradient(cx - arcR, cy - arcR, cx + arcR, cy + arcR);
+        arcGrad.addColorStop(0, arcCfg.colorStart || secondaryHex);
+        arcGrad.addColorStop(1, arcCfg.color || accentHex);
+        ctx.strokeStyle = arcGrad;
+        ctx.lineWidth = 3.0;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.arc(cx, cy, arcR, startAngle, endAngle);
+        ctx.stroke();
+
+        const hx = cx + Math.cos(endAngle) * arcR;
+        const hy = cy + Math.sin(endAngle) * arcR;
+        ctx.fillStyle = hexToRgba(arcCfg.color || accentHex, 0.35);
+        ctx.beginPath();
+        ctx.arc(hx, hy, 7.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = arcCfg.headDotColor || '#ffffff';
+        ctx.beginPath();
+        ctx.arc(hx, hy, 3.0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // 8. Theme-matched center spindle
+    drawShareCardSpindle(ctx, cx, cy, discR, accentHex, hwCfg);
+  }
+
+  function renderShareCardCanvas(includeArtwork = true) {
+    const SIZE = 1080;
+    const out = document.createElement('canvas');
+    out.width = SIZE;
+    out.height = SIZE;
+    const ctx = out.getContext('2d');
+
+    const theme = renderer.getTheme() || {};
+    const accentHex = (theme.ui && theme.ui.accentHex) || (theme.colors && theme.colors.accent) || '#f2ead6';
+    const secondaryHex = (theme.ui && theme.ui.secondaryHex) || (theme.colors && theme.colors.secondary) || '#9ab8d8';
+    const themeName = theme.name || settings.themeId || 'Obsidian Studio';
+
+    // 1. Deep theme-matched gradient backdrop
+    const bgGrad = ctx.createLinearGradient(0, 0, SIZE, SIZE);
+    bgGrad.addColorStop(0, '#07070b');
+    bgGrad.addColorStop(0.5, '#0d0e15');
+    bgGrad.addColorStop(1, '#06070a');
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(0, 0, SIZE, SIZE);
+
+    // Subtle tinted ambient radial glows
+    const discCX = SIZE * 0.5;
+    const discCY = 446;
+    const discTargetR = 258;
+
+    const topGlow = ctx.createRadialGradient(discCX - 140, discCY - 180, 40, discCX, discCY, 620);
+    topGlow.addColorStop(0, hexToRgba(accentHex, 0.28));
+    topGlow.addColorStop(0.45, hexToRgba(accentHex, 0.08));
+    topGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = topGlow;
+    ctx.fillRect(0, 0, SIZE, SIZE);
+
+    const botGlow = ctx.createRadialGradient(SIZE * 0.82, SIZE * 0.84, 30, SIZE * 0.78, SIZE * 0.82, 580);
+    botGlow.addColorStop(0, hexToRgba(secondaryHex, 0.24));
+    botGlow.addColorStop(0.5, hexToRgba(secondaryHex, 0.07));
+    botGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = botGlow;
+    ctx.fillRect(0, 0, SIZE, SIZE);
+
+    // Delicate editorial vinyl rings in backdrop
+    ctx.save();
+    for (let i = 1; i <= 3; i++) {
+      ctx.strokeStyle = hexToRgba(i === 2 ? secondaryHex : accentHex, 0.055);
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(discCX, discCY, discTargetR + 70 + i * 58, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // Inner hairline card frame
+    ctx.save();
+    const pad = 42;
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.09)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(pad, pad, SIZE - pad * 2, SIZE - pad * 2, 34);
+    ctx.stroke();
+    ctx.restore();
+
+    // 2. Grounded drop shadow behind the vinyl disc
+    const shGrad = ctx.createRadialGradient(discCX, discCY + 24, discTargetR * 0.55, discCX, discCY + 24, discTargetR * 1.38);
+    shGrad.addColorStop(0, 'rgba(0, 0, 0, 0.72)');
+    shGrad.addColorStop(0.58, 'rgba(0, 0, 0, 0.34)');
+    shGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = shGrad;
+    ctx.beginPath();
+    ctx.arc(discCX, discCY + 24, discTargetR * 1.38, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 3. Procedural native-resolution vinyl disc (zero cropped hardware, razor-sharp at any widget size)
+    drawProceduralShareDisc(ctx, discCX, discCY, discTargetR, accentHex, secondaryHex, theme, includeArtwork);
+
+    // 4. Clean editorial typography
+    const title = mediaState.title || 'Music Vinyl';
+    const artist = mediaState.artist || (mediaState.hasSession ? 'Unknown Artist' : 'Now Spinning');
+    const sourceLabel = mediaState.sourceAppName || mediaState.sourceName || mediaState.source || '';
+    const pillText = sourceLabel
+      ? `${String(sourceLabel).slice(0, 22)}  ·  ${String(themeName).slice(0, 26)}`
+      : String(themeName).slice(0, 34);
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    // Title
+    ctx.fillStyle = '#f8f9fc';
+    ctx.font = '700 46px -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif';
+    ctx.fillText(ellipsizeText(ctx, title, 880), SIZE * 0.5, 804);
+
+    // Artist
+    ctx.fillStyle = 'rgba(226, 230, 242, 0.72)';
+    ctx.font = '500 28px -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif';
+    ctx.fillText(ellipsizeText(ctx, artist, 820), SIZE * 0.5, 858);
+
+    // Source / theme pill badge (preserves authentic brand casing)
+    ctx.font = '600 18px -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif';
+    const pillLabel = ellipsizeText(ctx, pillText, 620);
+    const textW = ctx.measureText(pillLabel).width;
+    const pillW = Math.min(720, textW + 64);
+    const pillH = 42;
+    const pillX = (SIZE - pillW) * 0.5;
+    const pillY = 910;
+
+    ctx.save();
+    ctx.fillStyle = hexToRgba(accentHex, 0.12);
+    ctx.strokeStyle = hexToRgba(accentHex, 0.42);
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(pillX, pillY, pillW, pillH, 999);
+    ctx.fill();
+    ctx.stroke();
+
+    // Glowing pill indicator dot
+    ctx.fillStyle = accentHex;
+    ctx.beginPath();
+    ctx.arc(pillX + 22, pillY + pillH * 0.5, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = 'rgba(244, 246, 252, 0.90)';
+    ctx.fillText(pillLabel, SIZE * 0.5 + 8, pillY + pillH * 0.5 + 0.5);
+    ctx.restore();
+
+    // Subtle "Music Vinyl" signature mark
+    ctx.save();
+    const sigY = 1000;
+    const sigText = 'MUSIC VINYL';
+    ctx.font = '600 14px -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif';
+    const sigW = ctx.measureText(sigText).width;
+    const glyphR = 7;
+    const totalSigW = glyphR * 2 + 10 + sigW;
+    const startX = (SIZE - totalSigW) * 0.5;
+
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.40)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(startX + glyphR, sigY, glyphR, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = accentHex;
+    ctx.beginPath();
+    ctx.arc(startX + glyphR, sigY, 2.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.42)';
+    ctx.fillText(sigText, startX + glyphR * 2 + 10, sigY + 0.5);
+    ctx.restore();
+
+    return out;
+  }
+
+  async function exportShareCard() {
+    let dataUrl = null;
+    try {
+      const cardCanvas = renderShareCardCanvas(true);
+      dataUrl = cardCanvas.toDataURL('image/png');
+    } catch {
+      // Fallback cleanly if artwork canvas was tainted
+      try {
+        const fallbackCanvas = renderShareCardCanvas(false);
+        dataUrl = fallbackCanvas.toDataURL('image/png');
+      } catch {
+        showToast('warning', t.shareCardFailed || 'Could not export share card.', '', 2000);
+        return;
+      }
+    }
+
+    const safeFileName = buildShareCardFileName(mediaState.title, mediaState.artist);
+    if (typeof window.vinylAPI?.saveShareCard !== 'function') {
+      showToast('warning', t.shareCardFailed || 'Could not export share card.', '', 2000);
+      return;
+    }
+
+    try {
+      const res = await window.vinylAPI.saveShareCard(dataUrl, safeFileName);
+      if (res && (res.canceled || res.cancelled)) {
+        return;
+      }
+      if (res === false || (res && (res.ok === false || res.saved === false || res.error))) {
+        showToast('warning', t.shareCardFailed || 'Could not export share card.', '', 2000);
+        return;
+      }
+      showToast('disc', t.shareCardSaved || 'Share card saved!', safeFileName.slice(0, 22), 2000);
+    } catch {
+      showToast('warning', t.shareCardFailed || 'Could not export share card.', '', 2000);
+    }
   }
 
   function computeScratchTargetSec() {
@@ -1000,7 +1735,11 @@
       e.preventDefault();
       clearAllActiveInteractions(true);
       hideToast();
+    } else if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 's' || e.key === 'S')) {
+      e.preventDefault();
+      void exportShareCard();
     } else if (e.key === 'l' || e.key === 'L') {
+      if (settings.obsCleanMode) return;
       e.preventDefault();
       void handleSwitchClick();
     } else if (e.key === 's' || e.key === 'S') {
@@ -1089,6 +1828,10 @@
       applySettings(preview, true);
     });
   }
+
+  window.vinylAPI?.onTriggerShareCard?.(() => {
+    void exportShareCard();
+  });
 
   if (typeof window.vinylAPI.onBridgeStatus === 'function') {
     window.vinylAPI.onBridgeStatus((status) => {
@@ -1204,6 +1947,7 @@
         artMode: settings.artMode,
         showTonearm: settings.showTonearm,
         showVinylParticles: settings.showVinylParticles !== false,
+        obsCleanMode: Boolean(settings.obsCleanMode),
         layerMode: settings.layerMode,
         platterScale: settings.platterScale,
         hasVideo: hasVideoReady,

@@ -39,6 +39,16 @@ function buildThemeSubmenu({
     }
   ];
 
+  if (settings.themeId === 'custom') {
+    items.push({ type: 'separator' });
+    items.push({
+      label: esc(t.theme_custom || 'Custom'),
+      type: 'radio',
+      checked: true,
+      enabled: false
+    });
+  }
+
   const pushSection = (headerLabel, list) => {
     if (list.length === 0) return;
     items.push({ type: 'separator' });
@@ -195,6 +205,7 @@ function buildContextMenuTemplate({
   onPickVideoFile,
   onResizeWidget,
   onChangeLanguage,
+  onTriggerShareCard,
   onCenterWidget,
   onQuit
 }) {
@@ -438,6 +449,21 @@ function buildContextMenuTemplate({
       click: (item) => onUpdateSettings({ clickThroughLock: item.checked })
     },
     {
+      label: esc(t.obsCleanMode || 'OBS / Streamer Mode'),
+      type: 'checkbox',
+      checked: Boolean(settings.obsCleanMode),
+      click: (item) => onUpdateSettings({ obsCleanMode: item.checked })
+    },
+    {
+      label: esc(t.shareCard || 'Export Share Card PNG…'),
+      accelerator: 'CmdOrCtrl+Shift+S',
+      click: () => {
+        if (typeof onTriggerShareCard === 'function') {
+          onTriggerShareCard();
+        }
+      }
+    },
+    {
       label: esc(t.centerScreen),
       click: () => onCenterWidget()
     },
@@ -475,6 +501,7 @@ function buildTrayMenuTemplate({
   onLockBehindLayer,
   onToggleLockPageTitle,
   onChangeLanguage,
+  onTriggerShareCard,
   onCenterWidget,
   onQuit
 }) {
@@ -535,6 +562,20 @@ function buildTrayMenuTemplate({
       type: 'checkbox',
       checked: settings.clickThroughLock,
       click: (item) => onUpdateSettings({ clickThroughLock: item.checked })
+    },
+    {
+      label: esc(t.obsCleanMode || 'OBS / Streamer Mode'),
+      type: 'checkbox',
+      checked: Boolean(settings.obsCleanMode),
+      click: (item) => onUpdateSettings({ obsCleanMode: item.checked })
+    },
+    {
+      label: esc(t.shareCard || 'Export Share Card PNG…'),
+      click: () => {
+        if (typeof onTriggerShareCard === 'function') {
+          onTriggerShareCard();
+        }
+      }
     },
     {
       label: esc(t.centerScreen),

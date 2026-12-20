@@ -502,12 +502,16 @@ class VinylRenderer {
     this.theme = this._resolveTheme(this.themeId, this.themeOverrides);
     this.themeCacheKey = '';
     this.animTime = 0;
+    this.obsCleanMode = false;
+    this.reducedMotion = false;
+    this._setupReducedMotionListener();
 
     // Animated platter, tonearm, and rotary switch state
     this.platterAngle = 0;
     this.armAngle = PARKED_ANGLE;
     this.armAngularVel = 0;
     this.armLift = 0.16;
+    this.armLiftVel = 0;
     this.armPhase = 'parked';
     this.armHover = 0;
     this.stylusPulse = 0;
@@ -558,6 +562,33 @@ class VinylRenderer {
     this._recomputeTargetAccent();
     this.accentRgb = [...this.targetAccentRgb];
     this._syncParticlePool();
+  }
+
+  _setupReducedMotionListener() {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    try {
+      const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+      this.reducedMotion = Boolean(mq.matches);
+      const onChange = (e) => {
+        this.reducedMotion = Boolean(e && e.matches);
+      };
+      if (typeof mq.addEventListener === 'function') {
+        mq.addEventListener('change', onChange);
+      } else if (typeof mq.addListener === 'function') {
+        mq.addListener(onChange);
+      }
+    } catch {
+      // Ignore environments without matchMedia listener support
+    }
+  }
+
+  setObsCleanMode(enabled) {
+    this.obsCleanMode = Boolean(enabled);
+    if (this.obsCleanMode) {
+      this.armHover = 0;
+      this.switchHover = 0;
+      this.switchGeom = null;
+    }
   }
 
   _resolveTheme(themeId, overrides) {
@@ -784,6 +815,7 @@ class VinylRenderer {
   }
 
   isAmbientActive(state) {
+    if (this.reducedMotion) return false;
     const pEnabled = state.showVinylParticles !== false && this.theme.ambient.particles.enabled;
     const gEnabled = Boolean(this.theme.ambient.backdropGlow.enabled && this.theme.ambient.backdropGlow.pulse);
     return pEnabled || gEnabled;
@@ -795,6 +827,7 @@ class VinylRenderer {
     }
     if (this.armPhase !== 'parked') return false;
     if (Math.abs(state.platterVel || 0) > 0.015) return false;
+    if (Math.abs(this.armLiftVel || 0) > 0.01) return false;
     if (this.armHover > 0.01 || this.switchHover > 0.01 || this.switchPress > 0.01) return false;
     if (this.stylusPulse > 0.01 || this.artFade < 0.999 || this.artChangePulse > 0.01) return false;
     if (this.audioLevel > 0.01 || this.bassLevel > 0.01 || this._hasActiveBands()) return false;
@@ -1336,10 +1369,13 @@ class VinylRenderer {
     dt,
     { engaged, progress, isHoveringTonearm, layerMode, isHoveringSwitch, scratchSpeed = 0, onNeedleLand = null }
   ) {
-    const targetHover = isHoveringTonearm ? 1 : 0;
+    dt = !Number.isFinite(dt) || dt <= 0 ? 0.001 : clamp(dt, 0.001, 0.05);
+    const cleanMode = this.obsCleanMode;
+    const reduced = this.reducedMotion;
+    const targetHover = !cleanMode && isHoveringTonearm ? 1 : 0;
     this.armHover = lerp(this.armHover, targetHover, 1 - Math.exp(-16 * dt));
 
-    const targetSwitchHover = isHoveringSwitch ? 1 : 0;
+    const targetSwitchHover = !cleanMode && isHoveringSwitch ? 1 : 0;
     this.switchHover = lerp(this.switchHover, targetSwitchHover, 1 - Math.exp(-16 * dt));
     const targetSwitchAngle = SWITCH_ANGLES[layerMode] ?? SWITCH_ANGLES.top;
     this.switchAngle = lerp(this.switchAngle, targetSwitchAngle, 1 - Math.exp(-18 * dt));
@@ -1360,6 +1396,25 @@ class VinylRenderer {
     this.accentRgb[2] = lerp(this.accentRgb[2], this.targetAccentRgb[2], colorT);
 
     const playAngle = lerp(OUTER_GROOVE_ANGLE, INNER_GROOVE_ANGLE, clamp(progress, 0, 1));
+    const stepLiftSpring = (target, stiffness, damping) => {
+      if (reduced) {
+        this.armLift = lerp(this.armLift, target, 1 - Math.exp(-26 * dt));
+        this.armLiftVel = 0;
+        return;
+      }
+      const accel = (target - this.armLift) * stiffness - this.armLiftVel * damping;
+      this.armLiftVel += accel * dt;
+      const nextLift = this.armLift + this.armLiftVel * dt;
+      if (nextLift <= 0) {
+        this.armLift = 0;
+        if (this.armLiftVel < 0) this.armLiftVel = 0;
+      } else if (nextLift >= 1.18) {
+        this.armLift = 1.18;
+        if (this.armLiftVel > 0) this.armLiftVel = 0;
+      } else {
+        this.armLift = nextLift;
+      }
+    };
 
     if (engaged) {
       if (
@@ -1372,25 +1427,31 @@ class VinylRenderer {
       }
 
       if (this.armPhase === 'unlatching') {
-        this.armLift = lerp(this.armLift, 1.0, 1 - Math.exp(-22 * dt));
+        stepLiftSpring(1.0, 130, 14.2);
         this.armAngularVel *= Math.exp(-12 * dt);
         if (this.armLift >= 0.78) {
           this.armPhase = 'moving_in';
         }
       } else if (this.armPhase === 'moving_in') {
-        this.armLift = lerp(this.armLift, 1.0, 1 - Math.exp(-16 * dt));
-        const accel = (playAngle - this.armAngle) * 82 - this.armAngularVel * 15.8;
-        this.armAngularVel += accel * dt;
-        this.armAngle += this.armAngularVel * dt;
+        stepLiftSpring(1.0, 108, 13.8);
+        if (reduced) {
+          this.armAngle = lerp(this.armAngle, playAngle, 1 - Math.exp(-20 * dt));
+          this.armAngularVel = 0;
+        } else {
+          const accel = (playAngle - this.armAngle) * 86 - this.armAngularVel * 14.6;
+          this.armAngularVel += accel * dt;
+          this.armAngle += this.armAngularVel * dt;
+        }
         if (Math.abs(playAngle - this.armAngle) < 0.025 && Math.abs(this.armAngularVel) < 0.24) {
           this.armPhase = 'lowering';
         }
       } else if (this.armPhase === 'lowering') {
-        this.armAngle = lerp(this.armAngle, playAngle, 1 - Math.exp(-14 * dt));
+        this.armAngle = lerp(this.armAngle, playAngle, 1 - Math.exp(-15 * dt));
         this.armAngularVel *= Math.exp(-14 * dt);
-        this.armLift = Math.max(0, this.armLift - dt * 4.2);
-        if (this.armLift <= 0.03) {
+        stepLiftSpring(0, 110, 18.8);
+        if (this.armLift <= 0.02) {
           this.armLift = 0;
+          this.armLiftVel = 0;
           this.armPhase = 'playing';
           this.stylusPulse = 1.0;
           if (typeof onNeedleLand === 'function') {
@@ -1398,13 +1459,13 @@ class VinylRenderer {
           }
         }
       } else {
-        const eccentricity = Math.sin(this.platterAngle) * 0.0028;
+        const eccentricity = reduced ? 0 : Math.sin(this.platterAngle) * 0.0028;
         const absScratch = Math.abs(scratchSpeed);
-        const vib = absScratch > 0.35
+        const vib = !reduced && absScratch > 0.35
           ? Math.sin(performance.now() * 0.085) * Math.min(0.012, absScratch * 0.0012)
           : 0;
         this.armAngle = lerp(this.armAngle, playAngle + eccentricity + vib, 1 - Math.exp(-18 * dt));
-        this.armLift = lerp(this.armLift, 0, 1 - Math.exp(-18 * dt));
+        stepLiftSpring(0, 120, 16);
       }
     } else {
       if (
@@ -1417,40 +1478,49 @@ class VinylRenderer {
       }
 
       if (this.armPhase === 'lifting') {
-        this.armLift = Math.min(1.0, this.armLift + dt * 6.5);
+        stepLiftSpring(1.0, 148, 15.2);
         this.armAngularVel *= Math.exp(-12 * dt);
         if (this.armLift >= 0.72) {
           this.armPhase = 'moving_out';
         }
       } else if (this.armPhase === 'moving_out') {
-        this.armLift = lerp(this.armLift, 0.92, 1 - Math.exp(-14 * dt));
-        const accel = (PARKED_ANGLE - this.armAngle) * 74 - this.armAngularVel * 13.6;
-        this.armAngularVel += accel * dt;
-        this.armAngle += this.armAngularVel * dt;
+        stepLiftSpring(0.92, 92, 13.5);
+        if (reduced) {
+          this.armAngle = lerp(this.armAngle, PARKED_ANGLE, 1 - Math.exp(-20 * dt));
+          this.armAngularVel = 0;
+        } else {
+          const accel = (PARKED_ANGLE - this.armAngle) * 76 - this.armAngularVel * 12.8;
+          this.armAngularVel += accel * dt;
+          this.armAngle += this.armAngularVel * dt;
+        }
         if (Math.abs(PARKED_ANGLE - this.armAngle) < 0.022 && Math.abs(this.armAngularVel) < 0.22) {
           this.armPhase = 'settling';
         }
       } else if (this.armPhase === 'settling') {
         this.armAngle = lerp(this.armAngle, PARKED_ANGLE, 1 - Math.exp(-14 * dt));
         this.armAngularVel *= Math.exp(-14 * dt);
-        this.armLift = lerp(this.armLift, 0.16, 1 - Math.exp(-12 * dt));
-        if (Math.abs(this.armLift - 0.16) < 0.015) {
+        stepLiftSpring(0.16, 102, 12.6);
+        if (Math.abs(this.armLift - 0.16) < 0.015 && Math.abs(this.armLiftVel) < 0.18) {
           this.armLift = 0.16;
+          this.armLiftVel = 0;
           this.armPhase = 'parked';
         }
       } else {
         this.armAngle = lerp(this.armAngle, PARKED_ANGLE, 1 - Math.exp(-12 * dt));
-        this.armLift = lerp(this.armLift, 0.16, 1 - Math.exp(-12 * dt));
+        stepLiftSpring(0.16, 110, 15);
       }
     }
 
-    this.cueLeverPos = lerp(this.cueLeverPos, this.armLift, 1 - Math.exp(-18 * dt));
+    this.cueLeverPos = lerp(this.cueLeverPos, clamp(this.armLift, 0, 1), 1 - Math.exp(-18 * dt));
   }
 
   render(dt, state) {
     this.animTime += dt;
     this._lastStateLayerMode = state.layerMode || 'top';
     this._lastStateShowTonearm = state.showTonearm !== false;
+    if (typeof state.obsCleanMode === 'boolean') {
+      this.setObsCleanMode(state.obsCleanMode);
+    }
 
     if (typeof state.platterScale === 'number' && Number.isFinite(state.platterScale)) {
       this.platterScale = clamp(state.platterScale, 0.7, 1.2);
@@ -1501,8 +1571,8 @@ class VinylRenderer {
       ctx.restore();
     }
 
-    // Subtle wow/wobble micro-eccentricity
-    const wowAmp = clamp(this.theme.disc.wowWobble || 0, 0, 1) * R * 0.008;
+    // Subtle wow/wobble micro-eccentricity (disabled under reduced motion)
+    const wowAmp = this.reducedMotion ? 0 : clamp(this.theme.disc.wowWobble || 0, 0, 1) * R * 0.008;
     const wowX = wowAmp > 0 ? Math.cos(this.platterAngle) * wowAmp : 0;
     const wowY = wowAmp > 0 ? Math.sin(this.platterAngle) * wowAmp * 0.7 : 0;
     const discX = cx + wowX;
@@ -1612,8 +1682,8 @@ class VinylRenderer {
     // 6. Center Spindle Pin (themed hardware finish)
     this._drawSpindle(ctx, discX, discY, R);
 
-    // 7. Ambient particles (subtle floaters around disc)
-    if (state.showVinylParticles !== false && this.theme.ambient.particles.enabled) {
+    // 7. Ambient particles (subtle floaters around disc, skipped under reduced motion)
+    if (!this.reducedMotion && state.showVinylParticles !== false && this.theme.ambient.particles.enabled) {
       this._drawAmbientParticles(ctx, dt, cx, cy, R, state.engaged);
     }
 
@@ -1624,8 +1694,12 @@ class VinylRenderer {
       this.armGeom = null;
     }
 
-    // 9. Aesthetic 3-Position Rotary Switch Knob
-    this._drawRotarySwitch(ctx, cx, cy, R, state.layerMode || 'top');
+    // 9. Aesthetic 3-Position Rotary Switch Knob (hidden in OBS clean mode)
+    if (!this.obsCleanMode) {
+      this._drawRotarySwitch(ctx, cx, cy, R, state.layerMode || 'top');
+    } else {
+      this.switchGeom = null;
+    }
   }
 
   _drawBackdropGlow(ctx, cx, cy, R, engaged) {
@@ -1636,7 +1710,9 @@ class VinylRenderer {
       ? parseColorToRgb(glowCfg.color, this.accentRgb)
       : this.accentRgb;
     const baseIntensity = clamp(glowCfg.intensity ?? 0.35, 0, 1);
-    const pulseWave = glowCfg.pulse ? (0.85 + 0.15 * Math.sin(this.animTime * 1.6)) : 1;
+    const pulseWave = glowCfg.pulse && !this.reducedMotion
+      ? (0.85 + 0.15 * Math.sin(this.animTime * 1.6))
+      : 1;
     const bassBoost = engaged ? this.bassLevel * 0.25 : 0;
     const alpha = clamp((baseIntensity * pulseWave) + bassBoost, 0, 0.72);
     if (alpha <= 0.01) return;
@@ -1972,6 +2048,8 @@ class VinylRenderer {
   _drawArtworkAndLabel(ctx, cx, cy, R, artMode, hasVideo, state) {
     const labelR = R * 0.335;
     const easedFade = easeOutCubic(this.artFade);
+    // Subtle cover art pop scale (0.95 -> 1.0 ease-out on track change, no darkening)
+    const popScale = this.reducedMotion ? 1 : lerp(0.95, 1.0, easedFade);
 
     if (artMode === 'picture' && !hasVideo) {
       if (this.currentArtCanvas || this.prevArtCanvas) {
@@ -1982,15 +2060,21 @@ class VinylRenderer {
         ctx.arc(0, 0, R * 0.97, 0, Math.PI * 2);
         ctx.clip();
 
-        // Fixed crossfade: draw prev at full alpha 1, then current at easedFade (no darkening!)
+        // Fixed crossfade: draw prev at full alpha 1, then current scaled 0.95 -> 1.0 at easedFade (zero darkening!)
         if (this.prevArtCanvas && this.currentArtCanvas && easedFade < 1) {
           ctx.globalAlpha = 1;
           ctx.drawImage(this.prevArtCanvas, -R * 0.97, -R * 0.97, R * 1.94, R * 1.94);
+          ctx.save();
+          ctx.scale(popScale, popScale);
           ctx.globalAlpha = easedFade;
           ctx.drawImage(this.currentArtCanvas, -R * 0.97, -R * 0.97, R * 1.94, R * 1.94);
+          ctx.restore();
         } else if (this.currentArtCanvas) {
+          ctx.save();
+          ctx.scale(popScale, popScale);
           ctx.globalAlpha = easedFade;
           ctx.drawImage(this.currentArtCanvas, -R * 0.97, -R * 0.97, R * 1.94, R * 1.94);
+          ctx.restore();
         } else if (this.prevArtCanvas && easedFade < 1) {
           ctx.globalAlpha = 1 - easedFade;
           ctx.drawImage(this.prevArtCanvas, -R * 0.97, -R * 0.97, R * 1.94, R * 1.94);
@@ -2013,7 +2097,7 @@ class VinylRenderer {
       return;
     }
 
-    // 'blend' translucent cover overlay with exact constant-opacity crossfade
+    // 'blend' translucent cover overlay with exact constant-opacity crossfade + pop
     if (artMode === 'blend' && !hasVideo && (this.currentArtCanvas || this.prevArtCanvas)) {
       const K = 0.28;
       ctx.save();
@@ -2027,11 +2111,17 @@ class VinylRenderer {
         const prevAlpha = clamp((K * (1 - easedFade)) / Math.max(0.001, 1 - K * easedFade), 0, 1);
         ctx.globalAlpha = prevAlpha;
         ctx.drawImage(this.prevArtCanvas, -R * 0.97, -R * 0.97, R * 1.94, R * 1.94);
+        ctx.save();
+        ctx.scale(popScale, popScale);
         ctx.globalAlpha = K * easedFade;
         ctx.drawImage(this.currentArtCanvas, -R * 0.97, -R * 0.97, R * 1.94, R * 1.94);
+        ctx.restore();
       } else if (this.currentArtCanvas) {
+        ctx.save();
+        ctx.scale(popScale, popScale);
         ctx.globalAlpha = K * easedFade;
         ctx.drawImage(this.currentArtCanvas, -R * 0.97, -R * 0.97, R * 1.94, R * 1.94);
+        ctx.restore();
       } else if (this.prevArtCanvas && easedFade < 1) {
         ctx.globalAlpha = K * (1 - easedFade);
         ctx.drawImage(this.prevArtCanvas, -R * 0.97, -R * 0.97, R * 1.94, R * 1.94);
@@ -2039,7 +2129,7 @@ class VinylRenderer {
       ctx.restore();
     }
 
-    // Center label art (fixed crossfade: prev at 1, current at easedFade)
+    // Center label art (fixed crossfade: prev at 1, current scaled 0.95 -> 1.0 at easedFade)
     if ((this.currentArtCanvas || this.prevArtCanvas) && (!hasVideo || artMode === 'classic')) {
       // Draw default label underneath when fading from art -> no art
       if (!this.currentArtCanvas && this.prevArtCanvas && easedFade < 1) {
@@ -2056,11 +2146,17 @@ class VinylRenderer {
       if (this.prevArtCanvas && this.currentArtCanvas && easedFade < 1) {
         ctx.globalAlpha = 1;
         ctx.drawImage(this.prevArtCanvas, -labelR, -labelR, labelR * 2, labelR * 2);
+        ctx.save();
+        ctx.scale(popScale, popScale);
         ctx.globalAlpha = easedFade;
         ctx.drawImage(this.currentArtCanvas, -labelR, -labelR, labelR * 2, labelR * 2);
+        ctx.restore();
       } else if (this.currentArtCanvas) {
+        ctx.save();
+        ctx.scale(popScale, popScale);
         ctx.globalAlpha = easedFade;
         ctx.drawImage(this.currentArtCanvas, -labelR, -labelR, labelR * 2, labelR * 2);
+        ctx.restore();
       } else if (this.prevArtCanvas && easedFade < 1) {
         ctx.globalAlpha = 1 - easedFade;
         ctx.drawImage(this.prevArtCanvas, -labelR, -labelR, labelR * 2, labelR * 2);
@@ -2296,15 +2392,28 @@ class VinylRenderer {
       ctx.restore();
     }
 
-    // 2. Tonearm Drop Shadow
-    const shOffX = 4 + lift * 12;
-    const shOffY = 5 + lift * 14;
+    // 2. Tonearm Drop Shadow (shifts further & softens as needle lifts off disc)
+    const liftClamped = clamp(lift, 0, 1.18);
+    const shOffX = 3.5 + liftClamped * 14.5;
+    const shOffY = 4.5 + liftClamped * 16.5;
+    const shBaseWidth = Math.max(4, R * 0.036);
     ctx.save();
     ctx.translate(shOffX, shOffY);
-    ctx.strokeStyle = `rgba(0, 0, 0, ${(0.54 - lift * 0.22).toFixed(2)})`;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
-    ctx.lineWidth = Math.max(4, R * 0.038);
+    // Soft outer penumbra that spreads when elevated
+    if (liftClamped > 0.08) {
+      ctx.strokeStyle = `rgba(0, 0, 0, ${(0.20 - liftClamped * 0.08).toFixed(3)})`;
+      ctx.lineWidth = shBaseWidth + liftClamped * R * 0.026;
+      ctx.beginPath();
+      ctx.moveTo(backX, backY);
+      ctx.lineTo(px, py);
+      ctx.quadraticCurveTo(ex, ey, tipX, tipY);
+      ctx.lineTo(hx, hy);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = `rgba(0, 0, 0, ${(0.58 - liftClamped * 0.28).toFixed(3)})`;
+    ctx.lineWidth = shBaseWidth + liftClamped * 1.4;
     ctx.beginPath();
     ctx.moveTo(backX, backY);
     ctx.lineTo(px, py);
@@ -2313,9 +2422,26 @@ class VinylRenderer {
     ctx.stroke();
     ctx.restore();
 
-    // 3. Articulated Tonearm Assembly
+    // Crisp headshell contact shadow right on the groove surface when landing
+    const contactRatio = 1 - clamp(liftClamped / 0.85, 0, 1);
+    if (contactRatio > 0.04) {
+      const csx = tipX + Math.cos(headAngle) * (headLen * 0.6) + 1.5 + (1 - contactRatio) * 6;
+      const csy = tipY + Math.sin(headAngle) * (headLen * 0.6) + 2 + (1 - contactRatio) * 7;
+      const csr = Math.max(4, R * (0.045 + (1 - contactRatio) * 0.025));
+      const cGrad = ctx.createRadialGradient(csx, csy, csr * 0.15, csx, csy, csr);
+      cGrad.addColorStop(0, `rgba(0, 0, 0, ${(0.42 * contactRatio).toFixed(3)})`);
+      cGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.save();
+      ctx.fillStyle = cGrad;
+      ctx.beginPath();
+      ctx.arc(csx, csy, csr, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // 3. Articulated Tonearm Assembly (subtle perspective scale during lift/drop)
     ctx.save();
-    const liftScale = 1 + lift * 0.042;
+    const liftScale = 1 + liftClamped * 0.058;
     ctx.translate(px, py);
     ctx.scale(liftScale, liftScale);
     ctx.translate(-px, -py);
@@ -2571,9 +2697,11 @@ class VinylRenderer {
     const { cx, cy, R } = this.getDiscGeometry();
 
     // Compute lazily so hitTest is never stale before the first render or right after resize
-    const s = this.switchGeom || this._computeSwitchGeom(cx, cy, R);
-    if (Math.hypot(x - s.kx, y - s.ky) <= s.kr * 1.35) {
-      return 'switch';
+    if (!this.obsCleanMode) {
+      const s = this.switchGeom || this._computeSwitchGeom(cx, cy, R);
+      if (Math.hypot(x - s.kx, y - s.ky) <= s.kr * 1.35) {
+        return 'switch';
+      }
     }
 
     if (this._lastStateShowTonearm) {

@@ -64,6 +64,7 @@ contextBridge.exposeInMainWorld('vinylAPI', {
   onWindowHover: (cb) => subscribe('window:hover', cb),
   onLayerState: (cb) => subscribe('layer:state', cb),
   onTranslationsChanged: (cb) => subscribe('i18n:changed', cb),
+  onTriggerShareCard: (cb) => subscribe('share-card:trigger', cb),
 
   sendMediaCommand,
   setInteracting: (active) => ipcRenderer.send('interaction:active', Boolean(active)),
@@ -76,8 +77,10 @@ contextBridge.exposeInMainWorld('vinylAPI', {
   resizeWidget: (size) => ipcRenderer.invoke('window:resize', size),
   getSettings: () => ipcRenderer.invoke('settings:get'),
   updateSettings: (partial) => ipcRenderer.invoke('settings:update', partial),
+  applyTheme: (themeId) => ipcRenderer.invoke('theme:apply', themeId),
   getTranslations: () => ipcRenderer.invoke('i18n:get'),
   pickVideoFile: () => ipcRenderer.invoke('dialog:pick-video'),
+  saveShareCard: (dataUrl, suggestedName) => ipcRenderer.invoke('share-card:save', dataUrl, suggestedName),
   openCustomizer: () => ipcRenderer.invoke('customizer:open'),
   setHudBounds,
   showContextMenu: (mediaMeta) => ipcRenderer.send('context-menu:show', mediaMeta),

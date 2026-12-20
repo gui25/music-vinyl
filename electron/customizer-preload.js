@@ -27,6 +27,8 @@ contextBridge.exposeInMainWorld('customizerAPI', {
     return ipcRenderer.invoke('customizer:save-preset', { name, config });
   },
   deletePreset: (id) => ipcRenderer.invoke('customizer:delete-preset', id),
+  exportThemeCode: (name) => ipcRenderer.invoke('customizer:export-theme-code', name),
+  importThemeCode: (code) => ipcRenderer.invoke('customizer:import-theme-code', code),
   resetVisuals: () => ipcRenderer.invoke('customizer:reset-visuals'),
 
   onSettingsChanged: (cb) => subscribe('settings:changed', cb),

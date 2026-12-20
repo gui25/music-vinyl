@@ -47,6 +47,8 @@
     showTonearmDesc: 'Agulha animada que acompanha a mídia',
     notifyTrackChange: 'Notificar Troca de Faixa',
     notifyTrackChangeDesc: 'Exibe um badge discreto ao mudar música',
+    studioObsCleanMode: 'Modo Limpo OBS / Stream',
+    studioObsCleanModeHint: 'Oculta controles e badges para captura limpa',
 
     sectionAudio: 'Textura & Scratch',
     crackleLevel: 'Chiado de Vinil',
@@ -83,6 +85,24 @@
     statusPresetDeleted: 'Preset removido',
     statusReset: 'Padrões do tema restaurados',
     statusNameRequired: 'Digite um nome para o preset',
+
+    studioThemeCodeTitle: 'Código de Tema',
+    studioThemeCodeShareHeading: 'Compartilhar ou Importar',
+    studioThemeCodeShareDesc: 'Gere um código VINYL1 para dividir seu visual.',
+    studioThemeCodeCopyBtn: 'Copiar Código',
+    studioThemeCodeImportBtn: 'Importar',
+    studioThemeCodePlaceholder: 'VINYL1:...',
+    studioThemeCodeCopied: 'Código copiado para a área de transferência!',
+    studioThemeCodeImported: 'Tema importado com sucesso!',
+    studioThemeCodeInvalid: 'Código de tema inválido',
+    studioThemeCodeUnavailable: 'Recurso de código de tema indisponível nesta versão.',
+    studioThemeCodeCopyFallback: 'Código pronto no campo abaixo — pressione Ctrl+C para copiar.',
+    studioThemeCodeErrEmpty: 'Cole um código VINYL1 antes de importar.',
+    studioThemeCodeErrPrefix: 'O código deve começar com VINYL1:.',
+    studioThemeCodeErrLength: 'O código é muito longo ou foi truncado.',
+    studioThemeCodeErrFormat: 'Formato inválido — verifique se você copiou o código completo.',
+    studioThemeCodeErrVersion: 'Versão de código não suportada por este app.',
+    studioThemeCodeErrNoKeys: 'Nenhuma configuração visual válida encontrada no código.',
 
     artPicture: 'Picture',
     artBlend: 'Blend',
@@ -268,7 +288,9 @@
     rafPreviewId: null,
     pendingPreviewPatch: null,
     statusTimer: null,
-    flashTimer: null
+    flashTimer: null,
+    themeCodeFeedbackTimer: null,
+    copyCheckTimer: null
   };
 
   /* ---------------- DOM References ---------------- */
@@ -320,6 +342,7 @@
     toggleParticles: document.getElementById('toggle-particles'),
     toggleTonearm: document.getElementById('toggle-tonearm'),
     toggleTrackToast: document.getElementById('toggle-track-toast'),
+    toggleObsCleanMode: document.getElementById('toggle-obs-clean-mode'),
 
     sliderCrackle: document.getElementById('slider-crackle'),
     valCrackle: document.getElementById('val-crackle'),
@@ -334,6 +357,12 @@
     presetsCount: document.getElementById('presets-count'),
     presetsList: document.getElementById('presets-list'),
     btnResetTheme: document.getElementById('btn-reset-theme'),
+
+    themeCodeSection: document.getElementById('theme-code-section'),
+    themeCodeInput: document.getElementById('theme-code-input'),
+    btnCopyThemeCode: document.getElementById('btn-copy-theme-code'),
+    btnImportThemeCode: document.getElementById('btn-import-theme-code'),
+    themeCodeFeedback: document.getElementById('theme-code-feedback'),
 
     statusPill: document.getElementById('status-pill'),
     statusText: document.getElementById('status-text'),
@@ -588,7 +617,7 @@
 
     // Keep primary CTA legible even for very dark accent picks
     const useDarkInk = isLightColor(accent) || isLightColor(secondary);
-    const primaryButtons = [els.btnSavePreset, els.btnFooterDone];
+    const primaryButtons = [els.btnSavePreset, els.btnImportThemeCode, els.btnFooterDone];
     for (const btn of primaryButtons) {
       if (btn) btn.style.color = useDarkInk ? '#0b0714' : '#ffffff';
     }
@@ -711,6 +740,17 @@
     }
     if (els.presetNameInput) {
       els.presetNameInput.placeholder = t('presetPlaceholder');
+    }
+    if (els.themeCodeInput) {
+      const placeholder = t('studioThemeCodePlaceholder');
+      els.themeCodeInput.placeholder = placeholder;
+      els.themeCodeInput.setAttribute('aria-label', placeholder);
+    }
+    if (els.btnCopyThemeCode && !els.btnCopyThemeCode.classList.contains('is-copied')) {
+      els.btnCopyThemeCode.setAttribute('aria-label', t('studioThemeCodeCopyBtn'));
+    }
+    if (els.btnImportThemeCode) {
+      els.btnImportThemeCode.setAttribute('aria-label', t('studioThemeCodeImportBtn'));
     }
 
     document.querySelectorAll('[data-i18n]').forEach((node) => {
@@ -1092,8 +1132,9 @@
 
   /* ---------------- Render: Presets Tab ---------------- */
   function syncSnapshotCard() {
-    const activeTheme = getActiveThemeObj();
-    const themeName = activeTheme ? activeTheme.name : humanizeId(getActiveThemeId());
+    const activeId = getActiveThemeId();
+    const activeTheme = state.themes.find((th) => th.id === activeId) || null;
+    const themeName = activeTheme ? activeTheme.name : humanizeId(activeId);
     if (els.activeThemePill) els.activeThemePill.textContent = themeName;
     if (els.snapshotTheme) els.snapshotTheme.textContent = themeName;
 
@@ -1290,6 +1331,212 @@
     showStatus(t('statusPresetDeleted'), true, 1600);
   }
 
+  /* ---------------- Shareable Theme Code (VINYL1:...) ---------------- */
+  const THEME_CODE_ERROR_I18N = {
+    empty: 'studioThemeCodeErrEmpty',
+    invalid_prefix: 'studioThemeCodeErrPrefix',
+    too_long: 'studioThemeCodeErrLength',
+    invalid_base64: 'studioThemeCodeErrFormat',
+    invalid_json: 'studioThemeCodeErrFormat',
+    invalid_payload: 'studioThemeCodeErrFormat',
+    invalid_version: 'studioThemeCodeErrVersion',
+    no_valid_keys: 'studioThemeCodeErrNoKeys',
+    sanitizer_unavailable: 'studioThemeCodeUnavailable',
+    codec_unavailable: 'studioThemeCodeUnavailable'
+  };
+
+  function getThemeCodeErrorMessage(rawError) {
+    const code = typeof rawError === 'string' ? rawError.trim() : '';
+    const mappedKey = code && Object.prototype.hasOwnProperty.call(THEME_CODE_ERROR_I18N, code)
+      ? THEME_CODE_ERROR_I18N[code]
+      : null;
+    if (mappedKey) return t(mappedKey);
+    return t('studioThemeCodeInvalid');
+  }
+
+  function clearThemeCodeFeedback() {
+    clearTimeout(state.themeCodeFeedbackTimer);
+    state.themeCodeFeedbackTimer = null;
+    if (!els.themeCodeFeedback) return;
+    els.themeCodeFeedback.hidden = true;
+    els.themeCodeFeedback.classList.remove('is-success', 'is-error', 'is-info');
+  }
+
+  function showThemeCodeFeedback(message, variant = 'info', durationMs = 3600) {
+    if (!els.themeCodeFeedback) return;
+    els.themeCodeFeedback.textContent = message;
+    els.themeCodeFeedback.classList.remove('is-success', 'is-error', 'is-info');
+    if (variant === 'success' || variant === 'error' || variant === 'info') {
+      els.themeCodeFeedback.classList.add(`is-${variant}`);
+    }
+    els.themeCodeFeedback.hidden = false;
+    clearTimeout(state.themeCodeFeedbackTimer);
+    state.themeCodeFeedbackTimer = null;
+    // Keep error feedback sticky until the user edits the input or retries.
+    if (variant !== 'error' && durationMs > 0) {
+      state.themeCodeFeedbackTimer = setTimeout(() => {
+        if (els.themeCodeFeedback) els.themeCodeFeedback.hidden = true;
+        state.themeCodeFeedbackTimer = null;
+      }, durationMs);
+    }
+  }
+
+  function flashCopyButtonCheck() {
+    if (!els.btnCopyThemeCode) return;
+    clearTimeout(state.copyCheckTimer);
+    els.btnCopyThemeCode.classList.add('is-copied');
+    els.btnCopyThemeCode.setAttribute('aria-label', t('studioThemeCodeCopied'));
+    state.copyCheckTimer = setTimeout(() => {
+      if (els.btnCopyThemeCode) {
+        els.btnCopyThemeCode.classList.remove('is-copied');
+        els.btnCopyThemeCode.setAttribute('aria-label', t('studioThemeCodeCopyBtn'));
+      }
+      state.copyCheckTimer = null;
+    }, 1800);
+  }
+
+  function shakeThemeCodeInput() {
+    if (!els.themeCodeInput) return;
+    els.themeCodeInput.classList.remove('shake');
+    void els.themeCodeInput.offsetWidth;
+    els.themeCodeInput.classList.add('shake');
+    els.themeCodeInput.focus();
+  }
+
+  async function writeTextWithFallback(text) {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      try {
+        await navigator.clipboard.writeText(text);
+        return 'clipboard';
+      } catch {}
+    }
+
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.top = '-9999px';
+      ta.style.left = '-9999px';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      ta.setSelectionRange(0, text.length);
+      const ok = document.execCommand && document.execCommand('copy');
+      document.body.removeChild(ta);
+      if (ok) return 'execCommand';
+    } catch {}
+
+    if (els.themeCodeInput) {
+      els.themeCodeInput.value = text;
+      els.themeCodeInput.focus();
+      els.themeCodeInput.select();
+      return 'selected';
+    }
+
+    return 'failed';
+  }
+
+  async function handleExportThemeCode() {
+    clearThemeCodeFeedback();
+    if (!api || typeof api.exportThemeCode !== 'function') {
+      showThemeCodeFeedback(getThemeCodeErrorMessage('codec_unavailable'), 'error');
+      return;
+    }
+
+    const activeId = getActiveThemeId();
+    const activeTheme = state.themes.find((th) => th.id === activeId) || null;
+    const activeName = activeTheme && activeTheme.name ? activeTheme.name : humanizeId(activeId);
+
+    if (els.btnCopyThemeCode) els.btnCopyThemeCode.disabled = true;
+    try {
+      const res = await api.exportThemeCode(activeName);
+      if (res && res.ok === false) {
+        const reason = res.error || res.reason || '';
+        showThemeCodeFeedback(getThemeCodeErrorMessage(reason), 'error');
+        return;
+      }
+
+      const code = typeof res === 'string' ? res.trim() : String(res?.code || '').trim();
+      if (!code) {
+        showThemeCodeFeedback(getThemeCodeErrorMessage('invalid_payload'), 'error');
+        return;
+      }
+
+      const copyResult = await writeTextWithFallback(code);
+      if (copyResult === 'clipboard' || copyResult === 'execCommand') {
+        flashLiveDot();
+        flashCopyButtonCheck();
+        showThemeCodeFeedback(t('studioThemeCodeCopied'), 'success', 3200);
+        showStatus(t('studioThemeCodeCopied'), true, 2200);
+      } else if (copyResult === 'selected') {
+        showThemeCodeFeedback(t('studioThemeCodeCopyFallback'), 'info', 5000);
+      } else {
+        showThemeCodeFeedback(getThemeCodeErrorMessage('invalid_payload'), 'error');
+      }
+    } catch (err) {
+      const reason = err && err.message ? String(err.message) : '';
+      showThemeCodeFeedback(getThemeCodeErrorMessage(reason), 'error');
+    } finally {
+      if (els.btnCopyThemeCode) els.btnCopyThemeCode.disabled = false;
+    }
+  }
+
+  async function handleImportThemeCode() {
+    clearThemeCodeFeedback();
+    if (!api || typeof api.importThemeCode !== 'function') {
+      showThemeCodeFeedback(getThemeCodeErrorMessage('codec_unavailable'), 'error');
+      return;
+    }
+
+    const rawCode = (els.themeCodeInput?.value || '').trim();
+    if (!rawCode) {
+      shakeThemeCodeInput();
+      showThemeCodeFeedback(getThemeCodeErrorMessage('empty'), 'error');
+      return;
+    }
+
+    if (els.btnImportThemeCode) els.btnImportThemeCode.disabled = true;
+    try {
+      const res = await api.importThemeCode(rawCode);
+      if (!res || res.ok === false || (res.error && res.ok !== true)) {
+        const reason = (res && (res.error || res.reason || res.message)) ? String(res.error || res.reason || res.message) : '';
+        shakeThemeCodeInput();
+        showThemeCodeFeedback(getThemeCodeErrorMessage(reason), 'error');
+        return;
+      }
+
+      if (res.settings && typeof res.settings === 'object') {
+        state.settings = { ...state.settings, ...res.settings, themeId: 'custom' };
+      } else if (res.ok === undefined && typeof res === 'object') {
+        state.settings = { ...state.settings, ...res, themeId: 'custom' };
+      } else if (typeof api.getSettings === 'function') {
+        const fresh = await api.getSettings().catch(() => null);
+        if (fresh && typeof fresh === 'object') {
+          state.settings = { ...state.settings, ...fresh };
+        }
+      }
+
+      if (els.themeCodeInput) els.themeCodeInput.value = '';
+      flashLiveDot();
+      syncAllControlsFromSettings();
+
+      const importedName = typeof res.name === 'string' && res.name.trim() ? res.name.trim() : '';
+      const successMsg = importedName
+        ? `${t('studioThemeCodeImported')} · ${importedName}`
+        : t('studioThemeCodeImported');
+      showThemeCodeFeedback(successMsg, 'success', 3400);
+      showStatus(successMsg, true, 2200);
+    } catch (err) {
+      const reason = err && err.message ? String(err.message) : '';
+      shakeThemeCodeInput();
+      showThemeCodeFeedback(getThemeCodeErrorMessage(reason), 'error');
+    } finally {
+      if (els.btnImportThemeCode) els.btnImportThemeCode.disabled = false;
+    }
+  }
+
   async function handleResetVisuals() {
     flashLiveDot();
     if (api && typeof api.resetVisuals === 'function') {
@@ -1379,16 +1626,19 @@
       els.toggleProgressRing.checked = Boolean(getSetting(['showProgressRing', 'progressRing'], true));
     }
     if (els.toggleHoverControls) {
-      els.toggleHoverControls.checked = Boolean(getSetting(['showHoverControls', 'hoverControls'], true));
+      els.toggleHoverControls.checked = Boolean(getSetting(['showMiniControls'], false));
     }
     if (els.toggleParticles) {
-      els.toggleParticles.checked = Boolean(getSetting(['showParticles', 'particles'], true));
+      els.toggleParticles.checked = Boolean(getSetting(['showVinylParticles'], true));
     }
     if (els.toggleTonearm) {
       els.toggleTonearm.checked = Boolean(getSetting(['showTonearm'], true));
     }
     if (els.toggleTrackToast) {
       els.toggleTrackToast.checked = Boolean(getSetting(['showTrackToast'], true));
+    }
+    if (els.toggleObsCleanMode) {
+      els.toggleObsCleanMode.checked = Boolean(getSetting(['obsCleanMode'], false));
     }
 
     syncSliderReadouts();
@@ -1500,10 +1750,11 @@
 
     // Toggles
     bindToggle(els.toggleProgressRing, ['showProgressRing', 'progressRing'], 'showProgressRing');
-    bindToggle(els.toggleHoverControls, ['showHoverControls', 'hoverControls'], 'showHoverControls');
-    bindToggle(els.toggleParticles, ['showParticles', 'particles'], 'showParticles');
+    bindToggle(els.toggleHoverControls, ['showMiniControls'], 'showMiniControls');
+    bindToggle(els.toggleParticles, ['showVinylParticles'], 'showVinylParticles');
     bindToggle(els.toggleTonearm, ['showTonearm'], 'showTonearm');
     bindToggle(els.toggleTrackToast, ['showTrackToast'], 'showTrackToast');
+    bindToggle(els.toggleObsCleanMode, ['obsCleanMode'], 'obsCleanMode');
 
     // Presets
     if (els.btnSavePreset) {
@@ -1517,6 +1768,33 @@
         } else if (e.key === 'Escape' && els.presetNameInput.value) {
           e.stopPropagation();
           els.presetNameInput.value = '';
+        }
+      });
+    }
+
+    // Shareable Theme Code
+    if (els.btnCopyThemeCode) {
+      els.btnCopyThemeCode.addEventListener('click', () => void handleExportThemeCode());
+    }
+    if (els.btnImportThemeCode) {
+      els.btnImportThemeCode.addEventListener('click', () => void handleImportThemeCode());
+    }
+    if (els.themeCodeInput) {
+      els.themeCodeInput.addEventListener('input', () => {
+        if (els.themeCodeFeedback && els.themeCodeFeedback.classList.contains('is-error')) {
+          clearThemeCodeFeedback();
+        }
+      });
+      els.themeCodeInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          void handleImportThemeCode();
+        } else if (e.key === 'Escape' && els.themeCodeInput.value) {
+          e.stopPropagation();
+          els.themeCodeInput.value = '';
+          if (els.themeCodeFeedback && els.themeCodeFeedback.classList.contains('is-error')) {
+            clearThemeCodeFeedback();
+          }
         }
       });
     }
@@ -1540,7 +1818,11 @@
 
     // Escape closes window when not editing text
     window.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && document.activeElement !== els.presetNameInput) {
+      if (
+        e.key === 'Escape' &&
+        document.activeElement !== els.presetNameInput &&
+        document.activeElement !== els.themeCodeInput
+      ) {
         if (api && typeof api.closeWindow === 'function') api.closeWindow();
       }
     });
@@ -1607,10 +1889,11 @@
         trackTilt: 0,
         size: 340,
         showProgressRing: true,
-        showHoverControls: true,
-        showParticles: true,
+        showMiniControls: false,
+        showVinylParticles: true,
         showTonearm: true,
         showTrackToast: true,
+        obsCleanMode: false,
         crackleLevel: 0.15,
         scratchSensitivity: 12,
         customPresets: []

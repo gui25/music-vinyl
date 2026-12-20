@@ -303,13 +303,39 @@ body {
   margin: 0 2px;
 }
 
+/* =========================================================
+   OBS / Streamer Clean Mode
+   Pure floating vinyl capture without HUD or corner badges
+   ========================================================= */
+body.obs-clean #mini-hud,
+body.obs-clean #seek-badge,
+body.obs-clean .mini-hud,
+body.obs-clean .seek-badge,
+body.obs-clean .corner-badge,
+body.obs-clean .overlay-badge,
+body.obs-clean [data-overlay-badge] {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+  transform: translate(-50%, 6px) scale(0.94) !important;
+  transition: opacity 200ms cubic-bezier(0.22, 1, 0.36, 1), transform 200ms cubic-bezier(0.22, 1, 0.36, 1), visibility 0ms linear 200ms !important;
+}
+
+body.obs-clean #vinyl-canvas {
+  cursor: default !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .widget,
   .seek-badge,
   .seek-progress,
   .seek-progress-fill,
   .mini-hud,
-  .hud-btn {
+  .hud-btn,
+  body.obs-clean #mini-hud,
+  body.obs-clean #seek-badge,
+  body.obs-clean .mini-hud,
+  body.obs-clean .seek-badge {
     transition: none !important;
     animation: none !important;
   }
