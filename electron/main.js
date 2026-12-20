@@ -31,7 +31,9 @@ const { LANGUAGES, getTranslations } = require('./i18n');
 const { PlatformBridge } = require('./platform-bridge');
 const { registerMediaScheme, registerMediaProtocol } = require('./media-protocol');
 const {
+  getWindowDimensions,
   getWindowHwndString,
+  ensureOnScreen,
   computeDefaultMainBounds,
   computeCenteredBounds,
   computeResizedBoundsKeepCenter,
@@ -212,6 +214,31 @@ function startApp() {
   const activeAudioSockets = new Set();
 
   let dragOrigin = null;
+  let dragTimer = null;
+
+  function stopDragLoop() {
+    if (dragTimer) {
+      clearInterval(dragTimer);
+      dragTimer = null;
+    }
+  }
+
+  function syncDragPosition() {
+    if (!mainWindow || mainWindow.isDestroyed() || !dragOrigin) return;
+    const cursor = screen.getCursorScreenPoint();
+    const nx = Math.round(dragOrigin.winX + (cursor.x - dragOrigin.cursorX));
+    const ny = Math.round(dragOrigin.winY + (cursor.y - dragOrigin.cursorY));
+    if (nx === dragOrigin.lastX && ny === dragOrigin.lastY) return;
+    dragOrigin.lastX = nx;
+    dragOrigin.lastY = ny;
+    // Fixed-size setBounds avoids Electron Windows 1.5x DPI setPosition +1px/move growth bug
+    mainWindow.setBounds({
+      x: nx,
+      y: ny,
+      width: dragOrigin.winW,
+      height: dragOrigin.winH
+    });
+  }
   let bridgeRestarts = 0;
   let isQuitting = false;
   let latestMediaState = null;
@@ -1457,6 +1484,7 @@ function startApp() {
       if (!isMainSender(evt)) return;
       if (!mainWindow || mainWindow.isDestroyed()) return;
       if (settingsStore.getAll().pinned) return;
+      stopDragLoop();
       isUserInteracting = true;
       applyIgnoreMouse(false);
       const cursor = screen.getCursorScreenPoint();
@@ -1472,28 +1500,19 @@ function startApp() {
         lastX: bounds.x,
         lastY: bounds.y
       };
+      // Poll cursor directly at ~120Hz in main process so the disc stays locked 1:1 to the mouse
+      dragTimer = setInterval(syncDragPosition, 8);
     });
 
     ipcMain.on('window:drag-move', (evt) => {
       if (!isMainSender(evt)) return;
-      if (!mainWindow || mainWindow.isDestroyed() || !dragOrigin) return;
-      const cursor = screen.getCursorScreenPoint();
-      const nx = Math.round(dragOrigin.winX + (cursor.x - dragOrigin.cursorX));
-      const ny = Math.round(dragOrigin.winY + (cursor.y - dragOrigin.cursorY));
-      if (nx === dragOrigin.lastX && ny === dragOrigin.lastY) return;
-      dragOrigin.lastX = nx;
-      dragOrigin.lastY = ny;
-      // Use setBounds with fixed size (avoids Electron Windows 1.5x DPI setPosition +1px/move growth bug)
-      mainWindow.setBounds({
-        x: nx,
-        y: ny,
-        width: dragOrigin.winW,
-        height: dragOrigin.winH
-      });
+      syncDragPosition();
     });
 
     ipcMain.on('window:drag-end', (evt) => {
       if (!isMainSender(evt)) return;
+      syncDragPosition();
+      stopDragLoop();
       isUserInteracting = false;
       if (!mainWindow || mainWindow.isDestroyed() || !dragOrigin) {
         dragOrigin = null;
@@ -1801,6 +1820,7 @@ function startApp() {
     isQuitting = true;
 
     if (hitTestTimer) { clearInterval(hitTestTimer); hitTestTimer = null; }
+    stopDragLoop();
     if (revealFallbackTimer) { clearTimeout(revealFallbackTimer); revealFallbackTimer = null; }
     if (revealDelayTimer) { clearTimeout(revealDelayTimer); revealDelayTimer = null; }
     if (bridgeRestartTimer) { clearTimeout(bridgeRestartTimer); bridgeRestartTimer = null; }
