@@ -14,17 +14,16 @@ function resolveTargetPlatform() {
   return 'linux';
 }
 
-function runStep(cmd, cmdArgs, label) {
+function runStep(cmd, cmdArgs, label, { shell = false } = {}) {
   console.log(`\n==> ${label}`);
   const env = { ...process.env };
   delete env.ELECTRON_RUN_AS_NODE;
 
-  const isWinBatch = process.platform === 'win32' && /\.(cmd|bat)$/i.test(cmd);
   const res = spawnSync(cmd, cmdArgs, {
     cwd: rootDir,
     stdio: 'inherit',
     env,
-    shell: isWinBatch
+    shell
   });
 
   if (res.error) {
@@ -72,19 +71,59 @@ if (target === 'win') {
 }
 
 // 3. Run electron-builder for the target OS
-const builderBin = path.join(
-  rootDir,
-  'node_modules',
-  '.bin',
-  process.platform === 'win32' ? 'electron-builder.cmd' : 'electron-builder'
-);
+function resolveElectronBuilderCommand() {
+  const cliSpecs = [
+    'electron-builder/out/cli/cli.js',
+    'electron-builder/cli.js'
+  ];
+  for (const spec of cliSpecs) {
+    try {
+      return {
+        cmd: process.execPath,
+        prefixArgs: [require.resolve(spec, { paths: [rootDir] })],
+        shell: false
+      };
+    } catch {
+      // Try next entrypoint candidate
+    }
+  }
 
-const builderArgs = [`--${target}`];
+  for (const relPath of [
+    ['node_modules', 'electron-builder', 'out', 'cli', 'cli.js'],
+    ['node_modules', 'electron-builder', 'cli.js']
+  ]) {
+    const fullPath = path.join(rootDir, ...relPath);
+    if (fs.existsSync(fullPath)) {
+      return { cmd: process.execPath, prefixArgs: [fullPath], shell: false };
+    }
+  }
+
+  const builderBin = path.join(
+    rootDir,
+    'node_modules',
+    '.bin',
+    process.platform === 'win32' ? 'electron-builder.cmd' : 'electron-builder'
+  );
+  return {
+    cmd: builderBin,
+    prefixArgs: [],
+    shell: process.platform === 'win32' && /\.(cmd|bat)$/i.test(builderBin)
+  };
+}
+
+const builder = resolveElectronBuilderCommand();
+
+const builderArgs = [...builder.prefixArgs, `--${target}`];
 if (dirOnly) {
   builderArgs.push('--dir');
 }
 
-runStep(builderBin, builderArgs, `Building ${target} installer/executable via electron-builder`);
+runStep(
+  builder.cmd,
+  builderArgs,
+  `Building ${target} installer/executable via electron-builder`,
+  { shell: builder.shell }
+);
 
 const distDir = path.join(rootDir, 'dist');
 if (fs.existsSync(distDir)) {

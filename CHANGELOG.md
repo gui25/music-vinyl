@@ -1,0 +1,64 @@
+# Changelog
+
+All notable changes to **Music Vinyl** are documented in this file.
+
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), mapped to the repository's version tags and development cycles.
+
+## [Unreleased] — Cycle 3
+
+### Added
+- **Update Checker (`electron/updater.js`)**: added optional `electron-updater` wrapper (safely disabled unless `publish` is configured, the app is packaged, and `electron-updater` is installed).
+- **CI & Release Workflows (`.github/workflows/ci.yml`, `.github/workflows/release.yml`)**: added cross-OS GitHub Actions pipelines with least-privilege permissions (`contents: read` at top level, `contents: write` scoped strictly to `publish-release`), OS-aware `CSC_IDENTITY_AUTO_DISCOVERY`, and regular-file-guarded `gh release` asset uploads.
+- **Test Suite 9 (`scripts/run-tests.js`)**: added **Cycle 2 Viral & Security Regression** covering `theme-codec.js`, Studio i18n coverage, `customizer.*` security hygiene, and `app.js` share disc / emoji-safe `ellipsizeText` / `obsCleanMode` guards (bringing the harness to 9 suites).
+
+### Fixed
+- **CI Lockfile Alignment (`package.json`)**: aligned `devDependencies["electron-builder"]` with `package-lock.json` (`^26.8.1` → `^26.18.0`) so `npm ci` succeeds cleanly in CI.
+
+### Documentation
+- Replaced legacy Portuguese-only `README.md` with a showcase-grade, cross-OS README featuring hero header, status badges, feature highlights, 12-theme reference table, verified keyboard shortcut & mouse tables, Mermaid architecture diagram, scripts/test breakdown (9 suites), and security summary.
+- Added [`CONTRIBUTING.md`](CONTRIBUTING.md) covering local setup (`Node.js v20+`), architecture map (including `electron/updater.js` and `.github/workflows/{ci,release}.yml`), single-source theme generation (`electron/themes.js` → `npm run sync:themes:write`), 9-suite testing rules, and PR checklist.
+- Added [`SECURITY.md`](SECURITY.md) documenting Electron zero-trust hardening, `vinyl-media://` guardrails, `VINYL1:` sanitization, atomic Share Card PNG export, and disclosure guidance.
+- Added [`CHANGELOG.md`](CHANGELOG.md) tracking history from `v1.0-baseline` through Cycle 3.
+
+---
+
+## [cycle-2-viral-features] — 2026-12-19
+
+*Tag: `cycle-2-viral-features` · Commit: `fbdb0c1`*
+
+### Added
+- **`VINYL1:` Shareable Theme Codes** (`electron/theme-codec.js`, `electron/customizer-preload.js`, `renderer/customizer.*`): export and import visual customizations via compact, canonical base64url codes with strict protocol version (`v1`), length (`4096`), prototype-pollution, name-hygiene, and `ALLOWED_VISUAL_KEYS` allowlist validation.
+- **`1080×1080` Procedural Share Card PNG** (`renderer/app.js`, `electron/main.js`, `electron/preload.js`, `electron/menu-builder.js`): trigger via `Ctrl+Shift+S` / `Cmd+Shift+S` or context menu to render a square turntable showcase card and save it atomically with strict base64, PNG signature, `nativeImage`, and filename sanitization checks.
+- **OBS / Streamer Clean Mode** (`obsCleanMode` in `electron/settings.js`, `renderer/app.js`, `renderer/vinyl-renderer.js`, `renderer/customizer.*`, `renderer/styles.css`): hides interactive hover controls, badges, and layer-switch triggers for clean broadcast overlays.
+- **Spring-Physics Tonearm** (`renderer/vinyl-renderer.js`): replaced linear tonearm lift transitions with damped spring dynamics (`stiffness` / `damping`) for tactile play/pause movement.
+- **Updated Translations** (`electron/i18n.js`): added localization keys for theme code sharing, Share Card export, and OBS Clean Mode.
+
+---
+
+## [cycle-1-foundation] — 2026-12-19
+
+*Tag: `cycle-1-foundation` · Commit: `3279141`*
+
+### Added
+- **Modular Electron Main Architecture**: extracted `electron/media-protocol.js` (`vinyl-media://` with strict active-path checking, byte ranges, and abort-safe streams), `electron/menu-builder.js`, and `electron/window-helpers.js` out of `electron/main.js`.
+- **Single-Source Theme Sync Tooling** (`scripts/sync-themes.js`): added `npm run sync:themes` (`--check`) and `npm run sync:themes:write` (`--write`) to deterministically generate and deep-verify `renderer/themes.js` from `electron/themes.js`.
+- **8-Suite Test Harness** (`scripts/run-tests.js`): added `npm test` and `npm run check` covering JS syntax, HTML asset refs, theme parity, `en`/`pt-BR` i18n keys, IPC contracts, `settings.js` sanitization, Audio DSP/FFT VM smoke tests, and Electron helper unit tests.
+
+### Changed
+- **Hardened Native Audio Capture** (`native/MediaBridge/LoopbackAudio.cs`): upgraded WASAPI loopback streaming with a bounded `Channel` write queue, improved multi-channel audio handling, and automatic default render-device switching.
+- **Cross-OS Platform Bridge** (`electron/platform-bridge.js`): tightened `execFile` timeout handling, polling lifecycle epochs, local artwork caching, and MPRIS/Apple Music/Spotify control support.
+- **AudioWorklet & Scratch Engine** (`renderer/scratch-engine.js`, `renderer/scratch-processor.js`, `renderer/app.js`): refined buffering, resampling stability, and FFT visualizer gating.
+
+---
+
+## [v1.0-baseline] — 2026-12-19
+
+*Tag: `v1.0-baseline` · Commit: `56362fb`*
+
+### Added
+- Initial floating transparent Electron 35 turntable widget with frameless rendering and smart click-through hit testing.
+- Native Windows **MediaBridge** (.NET 9 + NAudio `2.2.1`) for SMTC track/artwork sync, WASAPI loopback audio streaming, and Win32 window/tab/wallpaper pinning (`WindowLayerService`).
+- Real-time `AudioWorklet` scratching with variable crackle texture and sensitivity tuning.
+- Video-in-vinyl background playback with optional rotation.
+- **12 curated themes** across **GTA VI — Vice**, **Studio Reference**, and **Aesthetic**, plus the frameless **Vinyl Studio** live customizer (`Ctrl+,`) and up to 20 saved user presets.
+- **10 languages** (`en`, `pt-BR`, `es`, `fr`, `de`, `it`, `ja`, `ko`, `zh-CN`, `ru`), custom Vice app icon (`build/icon.png`, `build/icon.ico`), and cross-OS installer scripts (`scripts/build-installer.js`, `Gerar Instalador.bat`, `build-installer.sh`, `Iniciar Vinyl.bat`).

@@ -7,7 +7,8 @@ const {
   screen,
   dialog,
   nativeImage,
-  protocol
+  protocol,
+  session
 } = require('electron');
 const path = require('path');
 const fs = require('fs');
@@ -427,9 +428,15 @@ function startApp() {
         socket.setNoDelay(true);
         let pending = Buffer.alloc(0);
         const TARGET_BATCH = 5760;
+        const MAX_PENDING_BYTES = TARGET_BATCH * 16;
 
         socket.on('data', (chunk) => {
           if (isQuitting || !mainWindow || mainWindow.isDestroyed()) return;
+          if (pending.length + chunk.length > MAX_PENDING_BYTES) {
+            pending = Buffer.alloc(0);
+            socket.destroy();
+            return;
+          }
           pending = pending.length === 0 ? chunk : Buffer.concat([pending, chunk]);
 
           while (pending.length >= TARGET_BATCH) {
@@ -448,6 +455,7 @@ function startApp() {
         });
       });
 
+      audioServer.maxConnections = 2;
       audioServer.on('error', reject);
       audioServer.listen(0, '127.0.0.1', () => {
         const addr = audioServer.address();
@@ -710,7 +718,13 @@ function startApp() {
   function startCursorHitTestLoop() {
     if (hitTestTimer) clearInterval(hitTestTimer);
     hitTestTimer = setInterval(() => {
-      if (isQuitting || !mainWindow || mainWindow.isDestroyed() || !mainWindow.isVisible()) {
+      if (
+        isQuitting ||
+        !mainWindow ||
+        mainWindow.isDestroyed() ||
+        !mainWindow.isVisible() ||
+        mainWindow.isMinimized()
+      ) {
         return;
       }
 
@@ -1724,6 +1738,11 @@ function startApp() {
 
   app.whenReady().then(async () => {
     Menu.setApplicationMenu(null);
+    session.defaultSession.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
+    session.defaultSession.setPermissionCheckHandler(() => false);
+    app.on('web-contents-created', (_event, contents) => {
+      contents.on('will-attach-webview', (e) => e.preventDefault());
+    });
     settingsStore = new SettingsStore();
     registerMediaProtocol({
       protocol,

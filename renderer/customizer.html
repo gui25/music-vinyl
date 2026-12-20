@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self';" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none';" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Studio — Personalizar</title>
   <link rel="stylesheet" href="./customizer.css" />
@@ -199,7 +199,7 @@
                 <label class="slider-label" for="slider-platter-scale" data-i18n="platterScale">Escala do Disco</label>
                 <span class="slider-value" id="val-platter-scale">100%</span>
               </div>
-              <input type="range" class="studio-range" id="slider-platter-scale" min="0.75" max="1.2" step="0.01" value="1" />
+              <input type="range" class="studio-range" id="slider-platter-scale" min="0.65" max="1.35" step="0.01" value="1" />
             </div>
 
             <div class="control-card slider-card">
@@ -207,7 +207,7 @@
                 <label class="slider-label" for="slider-track-tilt" data-i18n="trackTilt">Inclinação</label>
                 <span class="slider-value" id="val-track-tilt">0°</span>
               </div>
-              <input type="range" class="studio-range" id="slider-track-tilt" min="-18" max="18" step="0.5" value="0" />
+              <input type="range" class="studio-range" id="slider-track-tilt" min="-15" max="15" step="0.5" value="0" />
             </div>
 
             <div class="control-card slider-card">

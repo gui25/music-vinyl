@@ -119,70 +119,108 @@
   /* ---------------- Fallback Themes & Enums ---------------- */
   const FALLBACK_THEMES = [
     {
-      id: 'vice-city-sunset',
+      id: 'gta6-vice-sunset',
       name: 'Vice City Sunset',
-      group: 'gta-vi',
-      previewColors: ['#ff2e93', '#ff8c42', '#261138'],
-      defaults: { accentColor: '#ff2e93', secondaryColor: '#ff8c42', vinylMaterial: 'glossy', visualizerMode: 'ring-bars', glowIntensity: 0.78 }
+      group: 'gta6',
+      previewColors: ['#1e002e', '#0044c7', '#ea027b', '#ffa121'],
+      defaults: { customAccent: '#ea027b', customSecondary: '#ffa121', vinylMaterial: 'translucent-smoke', tonearmFinish: 'anodized-pink', spindleStyle: 'led-ring', badgeStyle: 'neon-border', visualizerMode: 'ring-bars', glowIntensity: 0.78 }
     },
     {
-      id: 'leonida-ocean',
+      id: 'gta6-leonida-ocean',
       name: 'Leonida Ocean',
-      group: 'gta-vi',
-      previewColors: ['#00e5ff', '#26ffc9', '#0b2236'],
-      defaults: { accentColor: '#00e5ff', secondaryColor: '#26ffc9', vinylMaterial: 'translucent', visualizerMode: 'waveform', glowIntensity: 0.72 }
+      group: 'gta6',
+      previewColors: ['#050219', '#50b9de', '#24978b', '#e1417e'],
+      defaults: { customAccent: '#50b9de', customSecondary: '#e1417e', vinylMaterial: 'neon-splatter', tonearmFinish: 'anodized-cyan', spindleStyle: 'led-ring', badgeStyle: 'neon-border', visualizerMode: 'waveform', glowIntensity: 0.72 }
     },
     {
-      id: 'vice-gold',
+      id: 'gta6-vice-gold',
       name: 'Vice Gold',
-      group: 'gta-vi',
-      previewColors: ['#f5c542', '#ff7b29', '#23180b'],
-      defaults: { accentColor: '#f5c542', secondaryColor: '#ff7b29', vinylMaterial: 'gold', visualizerMode: 'vu-arc', glowIntensity: 0.68 }
+      group: 'gta6',
+      previewColors: ['#1d002d', '#ffc521', '#fd9648', '#a678c4'],
+      defaults: { customAccent: '#ffc521', customSecondary: '#a678c4', vinylMaterial: 'gold-foil', tonearmFinish: 'brushed-gold', spindleStyle: 'gold-cap', badgeStyle: 'glass-pill', visualizerMode: 'vu-arc', glowIntensity: 0.68 }
     },
     {
-      id: 'midnight-flamingo',
+      id: 'gta6-midnight-flamingo',
       name: 'Midnight Flamingo',
-      group: 'gta-vi',
-      previewColors: ['#ff4fd8', '#8a4fff', '#140c29'],
-      defaults: { accentColor: '#ff4fd8', secondaryColor: '#8a4fff', vinylMaterial: 'holographic', visualizerMode: 'pulse-halo', glowIntensity: 0.82 }
+      group: 'gta6',
+      previewColors: ['#260236', '#d14198', '#ff568f', '#79b7cc'],
+      defaults: { customAccent: '#ff568f', customSecondary: '#79b7cc', vinylMaterial: 'marble-swirl', tonearmFinish: 'matte-black', spindleStyle: 'diamond', badgeStyle: 'neon-border', visualizerMode: 'radial-dots', glowIntensity: 0.82 }
     },
     {
-      id: 'studio-obsidian',
-      name: 'Studio Obsidian',
+      id: 'obsidian-studio',
+      name: 'Obsidian Studio',
       group: 'studio',
-      previewColors: ['#e8e8f0', '#6e7280', '#121216'],
-      defaults: { accentColor: '#e8e8f0', secondaryColor: '#8d92a3', vinylMaterial: 'matte', visualizerMode: 'ring-bars', glowIntensity: 0.32 }
+      previewColors: ['#0b0b0e', '#25272e', '#8c9099', '#f2ead6'],
+      defaults: { customAccent: '#f2ead6', customSecondary: '#8c9099', vinylMaterial: 'classic-black', tonearmFinish: 'chrome', spindleStyle: 'classic-chrome', badgeStyle: 'glass-pill', visualizerMode: 'pulse-halo', glowIntensity: 0.32 }
     },
     {
-      id: 'hi-fi-silver',
-      name: 'Hi-Fi Silver',
+      id: 'arctic-glass',
+      name: 'Arctic Glass',
       group: 'studio',
-      previewColors: ['#cbd5e1', '#38bdf8', '#151921'],
-      defaults: { accentColor: '#cbd5e1', secondaryColor: '#38bdf8', vinylMaterial: 'clear', visualizerMode: 'vu-arc', glowIntensity: 0.38 }
+      previewColors: ['#13202c', '#6fb2cc', '#a4e0f8', '#e8f7ff'],
+      defaults: { customAccent: '#a4e0f8', customSecondary: '#e8f7ff', vinylMaterial: 'clear-crystal', tonearmFinish: 'titanium', spindleStyle: 'classic-chrome', badgeStyle: 'glass-pill', visualizerMode: 'waveform', glowIntensity: 0.38 }
     },
     {
-      id: 'sakura-vapor',
-      name: 'Sakura Vapor',
+      id: 'sakura-lofi',
+      name: 'Sakura Lo-Fi',
       group: 'aesthetic',
-      previewColors: ['#ff8fb8', '#a78bfa', '#24142b'],
-      defaults: { accentColor: '#ff8fb8', secondaryColor: '#a78bfa', vinylMaterial: 'marbled', visualizerMode: 'radial-dots', glowIntensity: 0.56 }
+      previewColors: ['#f4a8c0', '#e8c4b2', '#24142b'],
+      defaults: { customAccent: '#f4a8c0', customSecondary: '#e8c4b2', vinylMaterial: 'marble-swirl', tonearmFinish: 'rose-gold', spindleStyle: 'minimal-dot', badgeStyle: 'glass-pill', visualizerMode: 'radial-dots', glowIntensity: 0.56 }
     },
     {
-      id: 'emerald-vinyl',
-      name: 'Emerald Lounge',
-      group: 'aesthetic',
-      previewColors: ['#34d399', '#fbbf24', '#0c1f1a'],
-      defaults: { accentColor: '#34d399', secondaryColor: '#fbbf24', vinylMaterial: 'translucent', visualizerMode: 'pulse-halo', glowIntensity: 0.5 }
+      id: 'cyber-emerald',
+      name: 'Cyber Emerald',
+      group: 'studio',
+      previewColors: ['#04120d', '#0f4732', '#149466', '#10e88a'],
+      defaults: { customAccent: '#10e88a', customSecondary: '#149466', vinylMaterial: 'neon-splatter', tonearmFinish: 'matte-black', spindleStyle: 'led-ring', badgeStyle: 'neon-border', visualizerMode: 'ring-bars', glowIntensity: 0.5 }
     }
   ];
 
   const FALLBACK_ENUMS = {
-    vinylMaterial: ['glossy', 'matte', 'translucent', 'clear', 'marbled', 'holographic'],
-    tonearmFinish: ['silver', 'gold', 'matte-black', 'gunmetal', 'rose-gold'],
-    spindleStyle: ['classic', 'minimal', 'glow', 'ring'],
-    badgeStyle: ['glass', 'neon', 'minimal', 'solid'],
-    artMode: ['picture', 'blend', 'classic'],
-    visualizerMode: ['off', 'ring-bars', 'waveform', 'pulse-halo', 'radial-dots', 'vu-arc']
+    vinylMaterial: [
+      'classic-black',
+      'translucent-smoke',
+      'clear-crystal',
+      'marble-swirl',
+      'gold-foil',
+      'holographic',
+      'neon-splatter',
+      'matte-obsidian'
+    ],
+    tonearmFinish: [
+      'chrome',
+      'brushed-gold',
+      'matte-black',
+      'rose-gold',
+      'titanium',
+      'neon-edge',
+      'anodized-pink',
+      'anodized-cyan'
+    ],
+    visualizerMode: [
+      'off',
+      'ring-bars',
+      'waveform',
+      'pulse-halo',
+      'radial-dots',
+      'vu-arc'
+    ],
+    spindleStyle: [
+      'classic-chrome',
+      'gold-cap',
+      'minimal-dot',
+      'led-ring',
+      'vinyl-core',
+      'diamond'
+    ],
+    badgeStyle: [
+      'glass-pill',
+      'neon-border',
+      'minimal',
+      'retro-label',
+      'hidden'
+    ],
+    artMode: ['picture', 'blend', 'classic']
   };
 
   const QUICK_PALETTES = [
@@ -197,6 +235,14 @@
   ];
 
   const MATERIAL_SWATCHES = {
+    'classic-black': 'conic-gradient(from 120deg, #101015, #3a3a46 14%, #0d0d12 36%, #181820 58%, #474756 72%, #0e0e13 90%)',
+    'translucent-smoke': 'radial-gradient(circle at 35% 30%, rgba(var(--accent-rgb), 0.92), rgba(var(--accent-rgb), 0.25) 68%, rgba(20, 14, 34, 0.85))',
+    'clear-crystal': 'radial-gradient(circle at 30% 28%, rgba(255,255,255,0.8), rgba(200,220,255,0.18) 55%, rgba(255,255,255,0.4) 100%)',
+    'marble-swirl': 'conic-gradient(from 40deg, var(--accent), #241934 25%, var(--accent-2) 52%, #1d142b 76%, var(--accent))',
+    'gold-foil': 'conic-gradient(from 130deg, #8f6314, #ffe17d 18%, #9f6f18 40%, #f5c542 66%, #6e4b0e 88%)',
+    'holographic': 'conic-gradient(from 0deg, #ff4fd8, #00e5ff, #f5c542, #7c3aed, #ff4fd8)',
+    'neon-splatter': 'radial-gradient(circle at 30% 30%, var(--accent) 0 18%, transparent 19%), radial-gradient(circle at 72% 68%, var(--accent-2) 0 22%, #121018 23%)',
+    'matte-obsidian': 'radial-gradient(circle at 35% 30%, #2f2f38, #14141a 78%)',
     glossy: 'conic-gradient(from 120deg, #101015, #3a3a46 14%, #0d0d12 36%, #181820 58%, #474756 72%, #0e0e13 90%)',
     black: 'conic-gradient(from 120deg, #101015, #3a3a46 14%, #0d0d12 36%, #181820 58%, #474756 72%, #0e0e13 90%)',
     classic: 'conic-gradient(from 120deg, #101015, #3a3a46 14%, #0d0d12 36%, #181820 58%, #474756 72%, #0e0e13 90%)',
@@ -207,7 +253,6 @@
     frosted: 'radial-gradient(circle at 30% 28%, rgba(245,245,255,0.68), rgba(160,165,190,0.32) 70%)',
     marbled: 'conic-gradient(from 40deg, var(--accent), #241934 25%, var(--accent-2) 52%, #1d142b 76%, var(--accent))',
     splatter: 'radial-gradient(circle at 30% 30%, var(--accent) 0 18%, transparent 19%), radial-gradient(circle at 72% 68%, var(--accent-2) 0 22%, #121018 23%)',
-    holographic: 'conic-gradient(from 0deg, #ff4fd8, #00e5ff, #f5c542, #7c3aed, #ff4fd8)',
     prism: 'conic-gradient(from 0deg, #ff4fd8, #00e5ff, #f5c542, #7c3aed, #ff4fd8)',
     iridescent: 'conic-gradient(from 20deg, #ff6ec7, #7cf7ff, #ffe08a, #b388ff, #ff6ec7)',
     gold: 'conic-gradient(from 130deg, #8f6314, #ffe17d 18%, #9f6f18 40%, #f5c542 66%, #6e4b0e 88%)',
@@ -217,23 +262,48 @@
   };
 
   const TONEARM_SWATCHES = {
-    silver: 'linear-gradient(135deg, #f8fafc, #94a3b8 60%, #e2e8f0)',
     chrome: 'linear-gradient(135deg, #ffffff, #64748b 52%, #e2e8f0)',
+    'brushed-gold': 'linear-gradient(135deg, #fef08a, #ca8a04 58%, #f59e0b)',
+    'matte-black': 'linear-gradient(135deg, #3f3f46, #18181b 70%)',
+    'rose-gold': 'linear-gradient(135deg, #fecdd3, #be6b79 62%, #fda4af)',
+    titanium: 'linear-gradient(135deg, #cbd5e1, #475569 65%)',
+    'neon-edge': 'linear-gradient(135deg, var(--accent), var(--accent-2))',
+    'anodized-pink': 'linear-gradient(135deg, #ff568f, #d14198 62%, #4a124e)',
+    'anodized-cyan': 'linear-gradient(135deg, #79b7cc, #50b9de 58%, #1b485b)',
+    silver: 'linear-gradient(135deg, #f8fafc, #94a3b8 60%, #e2e8f0)',
     aluminum: 'linear-gradient(135deg, #e2e8f0, #9ca3af 65%, #cbd5e1)',
     gold: 'linear-gradient(135deg, #fef08a, #ca8a04 58%, #f59e0b)',
     brass: 'linear-gradient(135deg, #fde68a, #b45309 62%, #d97706)',
-    'matte-black': 'linear-gradient(135deg, #3f3f46, #18181b 70%)',
     black: 'linear-gradient(135deg, #3f3f46, #18181b 70%)',
     obsidian: 'linear-gradient(135deg, #312e45, #0f0d18 75%)',
     gunmetal: 'linear-gradient(135deg, #64748b, #1e293b 70%)',
-    titanium: 'linear-gradient(135deg, #cbd5e1, #475569 65%)',
-    'rose-gold': 'linear-gradient(135deg, #fecdd3, #be6b79 62%, #fda4af)',
     neon: 'linear-gradient(135deg, var(--accent), var(--accent-2))',
     accent: 'linear-gradient(135deg, var(--accent), var(--accent-2))',
     copper: 'linear-gradient(135deg, #fdba74, #9a3412 72%)'
   };
 
   const LABEL_PRETTY_MAP = {
+    'classic-black': 'Preto Clássico',
+    'translucent-smoke': 'Fumê Translúcido',
+    'clear-crystal': 'Cristal',
+    'marble-swirl': 'Mármore Swirl',
+    'gold-foil': 'Ouro Foil',
+    'neon-splatter': 'Neon Splatter',
+    'matte-obsidian': 'Obsidiana Fosco',
+    'brushed-gold': 'Ouro Escovado',
+    'neon-edge': 'Borda Neon',
+    'anodized-pink': 'Rosa Anodizado',
+    'anodized-cyan': 'Ciano Anodizado',
+    'classic-chrome': 'Cromado Clássico',
+    'gold-cap': 'Tampa Ouro',
+    'minimal-dot': 'Ponto Minimal',
+    'led-ring': 'Anel LED',
+    'vinyl-core': 'Miolo Vinil',
+    'diamond': 'Diamante',
+    'glass-pill': 'Vidro Pill',
+    'neon-border': 'Borda Neon',
+    'retro-label': 'Etiqueta Retrô',
+    'hidden': 'Oculto',
     'glossy': 'Glossy',
     'black': 'Preto Clássico',
     'matte': 'Fosco',
@@ -470,8 +540,8 @@
 
     const pc = theme.previewColors;
     const defs = theme.defaults || {};
-    let accent = defs.accentColor || defs.accent || fallbackAccent;
-    let secondary = defs.secondaryColor || defs.secondary || fallbackSecondary;
+    let accent = defs.customAccent || defs.accent || theme.accent || fallbackAccent;
+    let secondary = defs.customSecondary || defs.secondary || theme.secondary || fallbackSecondary;
     let base = fallbackBase;
     let list = [];
 
@@ -528,7 +598,7 @@
   }
 
   function getPresetsArray() {
-    const list = getSetting(['customPresets', 'presets', 'userPresets'], []);
+    const list = getSetting(['userPresets', 'customPresets', 'presets'], []);
     return Array.isArray(list) ? list : [];
   }
 
@@ -604,8 +674,8 @@
   function syncStudioAccent(accentHex, secondaryHex) {
     const activeTheme = getActiveThemeObj();
     const palette = extractPreviewPalette(activeTheme);
-    const accent = normalizeHex(accentHex || getSetting(['accentColor', 'accent'], palette.accent), palette.accent);
-    const secondary = normalizeHex(secondaryHex || getSetting(['secondaryColor', 'secondary'], palette.secondary), palette.secondary);
+    const accent = normalizeHex(accentHex || getSetting(['customAccent'], palette.accent), palette.accent);
+    const secondary = normalizeHex(secondaryHex || getSetting(['customSecondary'], palette.secondary), palette.secondary);
 
     const aRgb = hexToRgb(accent);
     const sRgb = hexToRgb(secondary);
@@ -969,10 +1039,8 @@
       btn.style.background = `linear-gradient(135deg, ${accent} 0%, ${secondary} 100%)`;
 
       btn.addEventListener('click', () => {
-        const aKey = resolveKey(['accentColor', 'accent'], 'accentColor');
-        const sKey = resolveKey(['secondaryColor', 'secondary'], 'secondaryColor');
         syncStudioAccent(accent, secondary);
-        void sendUpdate({ [aKey]: accent, [sKey]: secondary });
+        void sendUpdate({ customAccent: accent, customSecondary: secondary });
       });
 
       els.quickSwatches.appendChild(btn);
@@ -1138,7 +1206,7 @@
     if (els.activeThemePill) els.activeThemePill.textContent = themeName;
     if (els.snapshotTheme) els.snapshotTheme.textContent = themeName;
 
-    const material = humanizeId(getSetting(['vinylMaterial'], 'glossy'));
+    const material = humanizeId(getSetting(['vinylMaterial'], 'classic-black'));
     const viz = humanizeId(getSetting(['visualizerMode'], 'ring-bars'));
     if (els.snapshotDetail) els.snapshotDetail.textContent = `${material} · ${viz}`;
   }
@@ -1174,9 +1242,17 @@
 
     for (const preset of presets) {
       if (!preset || typeof preset !== 'object') continue;
-      const itemSettings = preset.settings && typeof preset.settings === 'object' ? preset.settings : preset;
-      const pAccent = normalizeHex(preset.accentColor || itemSettings.accentColor || itemSettings.accent || getSetting(['accentColor'], '#ff2e93'), '#ff2e93');
-      const pSecondary = normalizeHex(preset.secondaryColor || itemSettings.secondaryColor || itemSettings.secondary || getSetting(['secondaryColor'], '#ff8c42'), '#ff8c42');
+      const itemSettings = (preset.config && typeof preset.config === 'object')
+        ? preset.config
+        : (preset.settings && typeof preset.settings === 'object' ? preset.settings : preset);
+      const pAccent = normalizeHex(
+        itemSettings.customAccent || preset.customAccent || itemSettings.accent || getSetting(['customAccent'], '#ea027b'),
+        '#ea027b'
+      );
+      const pSecondary = normalizeHex(
+        itemSettings.customSecondary || preset.customSecondary || itemSettings.secondary || getSetting(['customSecondary'], '#50b9de'),
+        '#50b9de'
+      );
 
       const row = document.createElement('div');
       row.className = 'preset-item';
@@ -1257,33 +1333,45 @@
       try {
         const res = await api.savePreset(rawName);
         if (Array.isArray(res)) {
-          const pKey = resolveKey(['customPresets', 'presets', 'userPresets'], 'customPresets');
-          state.settings[pKey] = res;
+          state.settings.userPresets = res;
         } else if (res && typeof res === 'object') {
-          if (Array.isArray(res.customPresets) || Array.isArray(res.presets) || Array.isArray(res.userPresets)) {
+          if (res.error) {
+            showStatus(t('statusNameRequired'), true, 1800);
+            return;
+          }
+          if (res.settings && typeof res.settings === 'object') {
+            state.settings = { ...state.settings, ...res.settings };
+            if (Array.isArray(res.settings.userPresets)) {
+              state.settings.userPresets = res.settings.userPresets;
+            }
+          } else if (Array.isArray(res.userPresets) || Array.isArray(res.customPresets) || Array.isArray(res.presets)) {
             state.settings = { ...state.settings, ...res };
+          } else if (res.preset && res.preset.id) {
+            const cur = getPresetsArray().filter((p) => p.id !== res.preset.id);
+            state.settings.userPresets = [res.preset, ...cur];
           } else if (res.id) {
-            const pKey = resolveKey(['customPresets', 'presets', 'userPresets'], 'customPresets');
             const cur = getPresetsArray().filter((p) => p.id !== res.id);
-            state.settings[pKey] = [...cur, res];
+            state.settings.userPresets = [res, ...cur];
           }
         }
       } catch {}
     } else {
-      const pKey = resolveKey(['customPresets', 'presets', 'userPresets'], 'customPresets');
       const snapshot = { ...state.settings };
       delete snapshot.customPresets;
       delete snapshot.presets;
       delete snapshot.userPresets;
-      state.settings[pKey] = [
-        ...getPresetsArray(),
+      state.settings.userPresets = [
         {
           id: `local-${Date.now()}`,
           name: rawName,
-          accentColor: getSetting(['accentColor', 'accent'], '#ff2e93'),
-          secondaryColor: getSetting(['secondaryColor', 'secondary'], '#ff8c42'),
-          settings: snapshot
-        }
+          updatedAt: Date.now(),
+          config: {
+            ...snapshot,
+            customAccent: getSetting(['customAccent'], '#ea027b'),
+            customSecondary: getSetting(['customSecondary'], '#50b9de')
+          }
+        },
+        ...getPresetsArray()
       ];
     }
 
@@ -1295,10 +1383,14 @@
 
   async function handleApplyPreset(preset) {
     if (!preset || typeof preset !== 'object') return;
-    const raw = preset.settings && typeof preset.settings === 'object' ? { ...preset.settings } : { ...preset };
+    const source = (preset.config && typeof preset.config === 'object')
+      ? preset.config
+      : (preset.settings && typeof preset.settings === 'object' ? preset.settings : preset);
+    const raw = { ...source };
     delete raw.id;
     delete raw.name;
     delete raw.createdAt;
+    delete raw.updatedAt;
     delete raw.customPresets;
     delete raw.presets;
     delete raw.userPresets;
@@ -1310,21 +1402,24 @@
 
   async function handleDeletePreset(presetId) {
     if (!presetId) return;
-    const pKey = resolveKey(['customPresets', 'presets', 'userPresets'], 'customPresets');
 
     if (api && typeof api.deletePreset === 'function') {
       try {
         const res = await api.deletePreset(presetId);
         if (Array.isArray(res)) {
-          state.settings[pKey] = res;
+          state.settings.userPresets = res;
         } else if (res && typeof res === 'object') {
-          state.settings = { ...state.settings, ...res };
+          const nextSettings = res.settings && typeof res.settings === 'object' ? res.settings : res;
+          state.settings = { ...state.settings, ...nextSettings };
+          if (Array.isArray(nextSettings.userPresets)) {
+            state.settings.userPresets = nextSettings.userPresets;
+          }
         } else {
-          state.settings[pKey] = getPresetsArray().filter((p) => p.id !== presetId);
+          state.settings.userPresets = getPresetsArray().filter((p) => p.id !== presetId);
         }
       } catch {}
     } else {
-      state.settings[pKey] = getPresetsArray().filter((p) => p.id !== presetId);
+      state.settings.userPresets = getPresetsArray().filter((p) => p.id !== presetId);
     }
 
     renderPresets();
@@ -1693,24 +1788,24 @@
 
     inputEl.addEventListener('input', () => {
       state.draggingKeys.add(dragKey);
-      const hex = normalizeHex(inputEl.value, isAccent ? '#ff2e93' : '#ff8c42');
+      const hex = normalizeHex(inputEl.value, isAccent ? '#ea027b' : '#50b9de');
       const key = resolveKey(settingCandidates, defaultKey);
       if (isAccent) {
-        syncStudioAccent(hex, getSetting(['secondaryColor', 'secondary'], '#ff8c42'));
+        syncStudioAccent(hex, getSetting(['customSecondary'], '#50b9de'));
       } else {
-        syncStudioAccent(getSetting(['accentColor', 'accent'], '#ff2e93'), hex);
+        syncStudioAccent(getSetting(['customAccent'], '#ea027b'), hex);
       }
       sendPreview({ [key]: hex });
     });
 
     inputEl.addEventListener('change', () => {
       state.draggingKeys.delete(dragKey);
-      const hex = normalizeHex(inputEl.value, isAccent ? '#ff2e93' : '#ff8c42');
+      const hex = normalizeHex(inputEl.value, isAccent ? '#ea027b' : '#50b9de');
       const key = resolveKey(settingCandidates, defaultKey);
       if (isAccent) {
-        syncStudioAccent(hex, getSetting(['secondaryColor', 'secondary'], '#ff8c42'));
+        syncStudioAccent(hex, getSetting(['customSecondary'], '#50b9de'));
       } else {
-        syncStudioAccent(getSetting(['accentColor', 'accent'], '#ff2e93'), hex);
+        syncStudioAccent(getSetting(['customAccent'], '#ea027b'), hex);
       }
       void sendUpdate({ [key]: hex });
     });
@@ -1736,8 +1831,8 @@
     });
 
     // Color pickers
-    bindColorPicker(els.inputAccent, 'accent', ['accentColor', 'accent'], 'accentColor', true);
-    bindColorPicker(els.inputSecondary, 'secondary', ['secondaryColor', 'secondary'], 'secondaryColor', false);
+    bindColorPicker(els.inputAccent, 'accent', ['customAccent'], 'customAccent', true);
+    bindColorPicker(els.inputSecondary, 'secondary', ['customSecondary'], 'customSecondary', false);
 
     // Sliders (live preview on input, persist on change/release)
     bindSlider(els.sliderOpacity, 'opacity', ['opacity', 'widgetOpacity', 'discOpacity'], 'opacity');
@@ -1865,9 +1960,11 @@
       state.themes = Array.isArray(loadedThemes.themes) && loadedThemes.themes.length > 0
         ? loadedThemes.themes
         : FALLBACK_THEMES;
-      state.enums = loadedThemes.enums && typeof loadedThemes.enums === 'object'
-        ? loadedThemes.enums
-        : FALLBACK_ENUMS;
+      state.enums = (loadedThemes.customizerEnums && typeof loadedThemes.customizerEnums === 'object')
+        ? loadedThemes.customizerEnums
+        : (loadedThemes.enums && typeof loadedThemes.enums === 'object')
+          ? loadedThemes.enums
+          : FALLBACK_ENUMS;
     } else {
       state.themes = FALLBACK_THEMES;
       state.enums = FALLBACK_ENUMS;
@@ -1881,9 +1978,10 @@
         themeId: defTheme.id,
         ...(defTheme.defaults || {}),
         artMode: 'picture',
-        tonearmFinish: 'silver',
-        spindleStyle: 'classic',
-        badgeStyle: 'glass',
+        vinylMaterial: 'classic-black',
+        tonearmFinish: 'anodized-pink',
+        spindleStyle: 'led-ring',
+        badgeStyle: 'neon-border',
         opacity: 1,
         platterScale: 1,
         trackTilt: 0,
@@ -1896,7 +1994,7 @@
         obsCleanMode: false,
         crackleLevel: 0.15,
         scratchSensitivity: 12,
-        customPresets: []
+        userPresets: []
       };
     }
 

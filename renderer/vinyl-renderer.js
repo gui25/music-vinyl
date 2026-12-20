@@ -536,6 +536,7 @@ class VinylRenderer {
     this.artFade = 1;
     this.artChangePulse = 0;
     this.currentThumbHash = '';
+    this._artworkToken = 0;
 
     // Cached offscreen textures (DPR-aware per themeCacheKey + R)
     this.grooveDarkCanvas = this._buildGrooveTexture(1024, 'dark');
@@ -835,6 +836,7 @@ class VinylRenderer {
   }
 
   async setArtwork(dataUrl, thumbHash) {
+    const token = ++this._artworkToken;
     if (!dataUrl) {
       if (this.currentThumbHash !== '') {
         this.prevArtCanvas = this.currentArtCanvas;
@@ -855,9 +857,15 @@ class VinylRenderer {
     const loadedHash = thumbHash || dataUrl.slice(0, 64);
     const img = new Image();
     img.src = dataUrl;
+    if (token !== this._artworkToken) {
+      return;
+    }
     try {
       await img.decode();
     } catch {
+      return;
+    }
+    if (token !== this._artworkToken) {
       return;
     }
 

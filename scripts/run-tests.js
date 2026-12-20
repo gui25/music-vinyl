@@ -1174,6 +1174,358 @@ if (!SYNTAX_ONLY) {
 
     return `media(${headStatusLabel}) + window + menu + bridge OK`;
   });
+
+  // ── Suite 9: Cycle 2 Viral & Security Regression ───────────────────────────
+
+  await runSuite(9, 'Cycle 2 Viral & Security Regression', () => {
+    const errors = [];
+    const check = (label, fn) => {
+      try {
+        fn();
+      } catch (err) {
+        errors.push(`[${label}] ${err && err.message ? err.message : String(err)}`);
+      }
+    };
+
+    const toB64Url = (input) => {
+      const buf = Buffer.isBuffer(input) ? input : Buffer.from(String(input), 'utf8');
+      return buf
+        .toString('base64')
+        .replace(/\+/g, '-')
+        .replace(/\//g, '_')
+        .replace(/=+$/g, '');
+    };
+
+    // 9a. electron/theme-codec.js
+    const codecPath = path.join(ROOT, 'electron', 'theme-codec.js');
+    const settingsPath = path.join(ROOT, 'electron', 'settings.js');
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'music-vinyl-codec-'));
+    const origLoad = Module._load;
+    let codecPassedCount = 0;
+
+    try {
+      Module._load = function (request) {
+        if (request === 'electron') {
+          return {
+            app: {
+              getPath: () => tmpDir,
+              getLocale: () => 'en-US'
+            }
+          };
+        }
+        return origLoad.apply(this, arguments);
+      };
+
+      delete require.cache[require.resolve(settingsPath)];
+      delete require.cache[require.resolve(codecPath)];
+      const { ALLOWED_VISUAL_KEYS } = require(settingsPath);
+      const codec = require(codecPath);
+      const { CODE_PREFIX, MAX_CODE_LENGTH, encodeThemeCode, decodeThemeCode } = codec;
+
+      const NON_VISUAL_KEYS = ['obsCleanMode', 'videoPath', 'userPresets', 'x', 'y'];
+      const baseVisual = {
+        themeId: 'gta6-vice-sunset',
+        customAccent: '#FF00AA',
+        customSecondary: '#50B9DE',
+        glowIntensity: 0.85,
+        opacity: 0.9,
+        artMode: 'picture',
+        showTonearm: true
+      };
+
+      // Valid round-trip (ASCII + Unicode + emoji name) + strips non-visual keys
+      let validCode = '';
+      check('theme-codec:roundtrip', () => {
+        const unicodeName = 'Vice Nights — Café 🎧🔥';
+        const dirtyInput = {
+          ...baseVisual,
+          obsCleanMode: true,
+          videoPath: 'C:/secret/clip.mp4',
+          userPresets: [{ id: 'p1', name: 'Leak', config: {} }],
+          x: -120,
+          y: 340
+        };
+
+        const enc = encodeThemeCode(unicodeName, dirtyInput);
+        assert.strictEqual(enc.ok, true, `encodeThemeCode failed: ${enc.error}`);
+        assert(enc.code.startsWith(CODE_PREFIX), 'Encoded code must start with CODE_PREFIX');
+        assert.strictEqual(enc.name, unicodeName);
+        for (const k of NON_VISUAL_KEYS) {
+          assert.strictEqual(
+            Object.prototype.hasOwnProperty.call(enc.settings, k),
+            false,
+            `encodeThemeCode must strip non-visual key '${k}'`
+          );
+        }
+
+        const dec = decodeThemeCode(enc.code);
+        assert.strictEqual(dec.ok, true, `decodeThemeCode failed: ${dec.error}`);
+        assert.strictEqual(dec.name, unicodeName);
+        assert.strictEqual(dec.settings.themeId, 'gta6-vice-sunset');
+        assert.strictEqual(dec.settings.customAccent, '#ff00aa');
+        assert.strictEqual(dec.settings.customSecondary, '#50b9de');
+        assert.strictEqual(dec.settings.glowIntensity, 0.85);
+        assert.strictEqual(dec.settings.opacity, 0.9);
+        assert.strictEqual(dec.settings.artMode, 'picture');
+        assert.strictEqual(dec.settings.showTonearm, true);
+        for (const k of NON_VISUAL_KEYS) {
+          assert.strictEqual(
+            Object.prototype.hasOwnProperty.call(dec.settings, k),
+            false,
+            `decodeThemeCode must strip non-visual key '${k}'`
+          );
+        }
+
+        validCode = enc.code;
+        codecPassedCount++;
+      });
+
+      // Rejection cases
+      check('theme-codec:rejections', () => {
+        // Bad prefix
+        assert.deepStrictEqual(decodeThemeCode('BAD:abc'), { ok: false, error: 'invalid_prefix' });
+        assert.deepStrictEqual(decodeThemeCode('vinyl1:abc'), { ok: false, error: 'invalid_prefix' });
+
+        // Empty
+        assert.deepStrictEqual(decodeThemeCode(''), { ok: false, error: 'empty' });
+        assert.deepStrictEqual(decodeThemeCode('   \t\r\n  '), { ok: false, error: 'empty' });
+        assert.deepStrictEqual(decodeThemeCode(null), { ok: false, error: 'empty' });
+
+        // Raw oversized input before trim
+        const rawOversized = ' '.repeat(MAX_CODE_LENGTH * 2 + 1);
+        assert.deepStrictEqual(decodeThemeCode(rawOversized), { ok: false, error: 'too_long' });
+        assert.deepStrictEqual(
+          decodeThemeCode(CODE_PREFIX + 'A'.repeat(MAX_CODE_LENGTH)),
+          { ok: false, error: 'too_long' }
+        );
+
+        // Invalid base64url chars & bad length
+        assert.deepStrictEqual(decodeThemeCode(CODE_PREFIX + 'abc$def'), { ok: false, error: 'invalid_base64' });
+        assert.deepStrictEqual(decodeThemeCode(CODE_PREFIX + 'ab=='), { ok: false, error: 'invalid_base64' });
+        assert.deepStrictEqual(decodeThemeCode(CODE_PREFIX + 'a'), { ok: false, error: 'invalid_base64' });
+
+        // Non-canonical trailing bits: 'YQ' decodes to 'a' with 0 trailing bits; 'YR' sets trailing bit
+        assert.deepStrictEqual(decodeThemeCode(CODE_PREFIX + 'YR'), { ok: false, error: 'invalid_base64' });
+
+        // Invalid UTF-8 bytes
+        const badUtf8B64 = toB64Url(Buffer.from([0xff, 0xfe, 0x80]));
+        assert.deepStrictEqual(decodeThemeCode(CODE_PREFIX + badUtf8B64), { ok: false, error: 'invalid_base64' });
+
+        // Wrong version
+        const wrongVersion = CODE_PREFIX + toB64Url(JSON.stringify({ v: 2, n: 'Future', s: { themeId: 'obsidian-studio' } }));
+        assert.deepStrictEqual(decodeThemeCode(wrongVersion), { ok: false, error: 'invalid_version' });
+
+        // Prototype pollution keys (__proto__, constructor, prototype)
+        const protoRoot = CODE_PREFIX + toB64Url('{"__proto__":{"polluted":true},"v":1,"n":"X","s":{"themeId":"obsidian-studio"}}');
+        const protoNested = CODE_PREFIX + toB64Url('{"v":1,"n":"X","s":{"__proto__":{"polluted":true},"themeId":"obsidian-studio"}}');
+        const ctorNested = CODE_PREFIX + toB64Url('{"v":1,"n":"X","s":{"constructor":{"polluted":true},"themeId":"obsidian-studio"}}');
+        const protoPropNested = CODE_PREFIX + toB64Url('{"v":1,"n":"X","s":{"prototype":{"polluted":true},"themeId":"obsidian-studio"}}');
+        assert.deepStrictEqual(decodeThemeCode(protoRoot), { ok: false, error: 'invalid_payload' });
+        assert.deepStrictEqual(decodeThemeCode(protoNested), { ok: false, error: 'invalid_payload' });
+        assert.deepStrictEqual(decodeThemeCode(ctorNested), { ok: false, error: 'invalid_payload' });
+        assert.deepStrictEqual(decodeThemeCode(protoPropNested), { ok: false, error: 'invalid_payload' });
+        assert.strictEqual(({}).polluted, undefined, 'Object.prototype must not be polluted');
+
+        const encProto = JSON.parse('{"__proto__":{"polluted":true},"themeId":"obsidian-studio"}');
+        assert.deepStrictEqual(encodeThemeCode('Bad', encProto), { ok: false, error: 'invalid_payload' });
+        assert.deepStrictEqual(encodeThemeCode('Bad', { constructor: {}, themeId: 'obsidian-studio' }), { ok: false, error: 'invalid_payload' });
+        assert.deepStrictEqual(encodeThemeCode('Bad', { prototype: {}, themeId: 'obsidian-studio' }), { ok: false, error: 'invalid_payload' });
+
+        // Non-visual-only keys
+        const nonVisualOnly = { obsCleanMode: true, videoPath: 'C:/x.mp4', userPresets: [], x: 10, y: 20 };
+        assert.deepStrictEqual(encodeThemeCode('NV', nonVisualOnly), { ok: false, error: 'no_valid_keys' });
+        const nonVisualCode = CODE_PREFIX + toB64Url(JSON.stringify({ v: 1, n: 'NV', s: nonVisualOnly }));
+        assert.deepStrictEqual(decodeThemeCode(nonVisualCode), { ok: false, error: 'no_valid_keys' });
+
+        codecPassedCount++;
+      });
+
+      // Name sanitization: bidi overrides, C0/C1 controls, zero-width chars, lone surrogates, 45 -> 40 emoji slice
+      check('theme-codec:name-sanitization', () => {
+        const loneSurrogateRe = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/;
+        // Keep high/low lone surrogates separated so they don't form a valid UTF-16 surrogate pair
+        const dirtyName = 'A\u202a\u202e\u2066\u2069\u200e\u200fB\u0000\u001f\u007f\u0080\u009fC\u200b\u200c\u200d\ufeffD\ud800E\udc00F\ud83dG';
+        const encDirty = encodeThemeCode(dirtyName, { themeId: 'obsidian-studio' });
+        assert.strictEqual(encDirty.ok, true);
+        assert.strictEqual(encDirty.name, 'ABCDEFG', `Expected control/bidi/ZW/surrogates stripped, got ${JSON.stringify(encDirty.name)}`);
+        const decDirty = decodeThemeCode(encDirty.code);
+        assert.strictEqual(decDirty.ok, true);
+        assert.strictEqual(decDirty.name, 'ABCDEFG');
+
+        const fortyFiveEmojis = '🎧'.repeat(45);
+        const encEmoji = encodeThemeCode(fortyFiveEmojis, { themeId: 'obsidian-studio' });
+        assert.strictEqual(encEmoji.ok, true);
+        assert.strictEqual(Array.from(encEmoji.name).length, 40, 'Must slice 45 emojis to 40 codepoints');
+        assert.strictEqual(encEmoji.name, '🎧'.repeat(40), 'Sliced emojis must remain intact');
+        assert.strictEqual(loneSurrogateRe.test(encEmoji.name), false, 'Sliced emoji name must contain no lone surrogates');
+
+        const decEmoji = decodeThemeCode(encEmoji.code);
+        assert.strictEqual(decEmoji.ok, true);
+        assert.strictEqual(Array.from(decEmoji.name).length, 40);
+        assert.strictEqual(decEmoji.name, '🎧'.repeat(40));
+        assert.strictEqual(loneSurrogateRe.test(decEmoji.name), false);
+
+        codecPassedCount++;
+      });
+
+      // Fail-closed when settings.js cannot load
+      check('theme-codec:sanitizer-unavailable', () => {
+        const prevLoad = Module._load;
+        try {
+          Module._load = function (request) {
+            if (request === './settings' || request === settingsPath) {
+              throw new Error('simulated settings.js load failure');
+            }
+            return prevLoad.apply(this, arguments);
+          };
+          delete require.cache[require.resolve(codecPath)];
+          const isolatedCodec = require(codecPath);
+          const payloadCode = validCode || (CODE_PREFIX + toB64Url(JSON.stringify({ v: 1, n: 'Test', s: { themeId: 'obsidian-studio' } })));
+          const res = isolatedCodec.decodeThemeCode(payloadCode, undefined, ALLOWED_VISUAL_KEYS);
+          assert.deepStrictEqual(res, { ok: false, error: 'sanitizer_unavailable' });
+          codecPassedCount++;
+        } finally {
+          Module._load = prevLoad;
+          delete require.cache[require.resolve(codecPath)];
+        }
+      });
+    } finally {
+      Module._load = origLoad;
+      delete require.cache[require.resolve(codecPath)];
+      delete require.cache[require.resolve(settingsPath)];
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+
+    // 9b. electron/i18n.js coverage vs customizer.html & customizer.js
+    const customizerHtmlPath = path.join(ROOT, 'renderer', 'customizer.html');
+    const customizerJsPath = path.join(ROOT, 'renderer', 'customizer.js');
+    const appJsPath = path.join(ROOT, 'renderer', 'app.js');
+
+    const customizerHtmlRaw = fs.readFileSync(customizerHtmlPath, 'utf8');
+    const customizerHtmlNoComments = customizerHtmlRaw.replace(/<!--[\s\S]*?-->/g, '');
+    const customizerJsRaw = fs.readFileSync(customizerJsPath, 'utf8');
+    const customizerJsNoComments = stripJsComments(customizerJsRaw);
+    const appJsRaw = fs.readFileSync(appJsPath, 'utf8');
+    const appJsNoComments = stripJsComments(appJsRaw);
+
+    let i18nSummary = '';
+    check('i18n:customizer-and-locales', () => {
+      const { TRANSLATIONS, LANGUAGES, getTranslations } = require(path.join(ROOT, 'electron', 'i18n.js'));
+      const en = TRANSLATIONS.en;
+      const ptBR = TRANSLATIONS['pt-BR'];
+      assert(en && typeof en === 'object', 'Missing TRANSLATIONS.en');
+      assert(ptBR && typeof ptBR === 'object', 'Missing TRANSLATIONS["pt-BR"]');
+      assert.strictEqual(LANGUAGES.length, 10, `Expected 10 locales, got ${LANGUAGES.length}`);
+
+      const htmlKeys = [...new Set([...customizerHtmlNoComments.matchAll(/\bdata-i18n="([^"]+)"/g)].map((m) => m[1]))];
+      const themeCodeKeys = [...new Set([...customizerJsNoComments.matchAll(/\bstudioThemeCode[A-Za-z0-9_]*/g)].map((m) => m[0]))];
+      assert(htmlKeys.length > 0, 'Expected data-i18n keys in renderer/customizer.html');
+      assert(themeCodeKeys.length > 0, 'Expected studioThemeCode* keys in renderer/customizer.js');
+
+      const requiredKeys = [...new Set([...htmlKeys, ...themeCodeKeys])];
+      const missingEn = [];
+      const missingPt = [];
+      for (const key of requiredKeys) {
+        if (typeof en[key] !== 'string' || !en[key].trim()) missingEn.push(key);
+        if (typeof ptBR[key] !== 'string' || !ptBR[key].trim()) missingPt.push(key);
+      }
+
+      const localeGaps = [];
+      const enKeys = Object.keys(en);
+      for (const lang of LANGUAGES) {
+        const resolved = getTranslations(lang.code);
+        assert.strictEqual(resolved._lang, lang.code, `getTranslations(${lang.code}) returned wrong _lang: ${resolved._lang}`);
+        for (const key of enKeys) {
+          if (typeof resolved[key] !== 'string' || !resolved[key].trim()) {
+            localeGaps.push(`${lang.code}.${key}`);
+          }
+        }
+      }
+
+      const parts = [];
+      if (missingEn.length > 0) parts.push(`missing in en (${missingEn.length}): ${missingEn.join(', ')}`);
+      if (missingPt.length > 0) parts.push(`missing in pt-BR (${missingPt.length}): ${missingPt.join(', ')}`);
+      if (localeGaps.length > 0) parts.push(`locale inheritance gaps (${localeGaps.length}): ${localeGaps.join(', ')}`);
+      if (parts.length > 0) {
+        throw new Error(parts.join('; '));
+      }
+      i18nSummary = `${requiredKeys.length} keys + ${LANGUAGES.length} locales`;
+    });
+
+    // 9c. renderer/customizer.js & renderer/customizer.html hygiene & security
+    check('customizer:hygiene-and-security', () => {
+      assert.strictEqual(
+        /\b(?:showHoverControls|showParticles)\b/.test(customizerJsNoComments),
+        false,
+        'Stale showHoverControls/showParticles reference found in renderer/customizer.js'
+      );
+      assert.strictEqual(
+        /\b(?:showHoverControls|showParticles)\b/.test(customizerHtmlNoComments),
+        false,
+        'Stale showHoverControls/showParticles reference found in renderer/customizer.html'
+      );
+
+      // Zero inline event handlers in HTML tags
+      const inlineHandlers = [];
+      const tagRe = /<[a-zA-Z][^>]*>/g;
+      let tm;
+      while ((tm = tagRe.exec(customizerHtmlNoComments)) !== null) {
+        const handlerMatches = tm[0].match(/\s(on[a-z]+)\s*=/gi);
+        if (handlerMatches) inlineHandlers.push(...handlerMatches.map((s) => s.trim()));
+      }
+      assert.strictEqual(inlineHandlers.length, 0, `Inline event handler(s) in customizer.html: ${inlineHandlers.join(', ')}`);
+
+      // Zero external CDN URLs (allow W3C SVG XML namespace only)
+      const ALLOWED_NS_URLS = new Set(['http://www.w3.org/2000/svg']);
+      const htmlUrls = [...customizerHtmlNoComments.matchAll(/https?:\/\/[^\s"'<>)]+/gi)]
+        .map((m) => m[0])
+        .filter((u) => !ALLOWED_NS_URLS.has(u));
+      const jsUrls = [...customizerJsNoComments.matchAll(/https?:\/\/[^\s"'<>)]+/gi)]
+        .map((m) => m[0])
+        .filter((u) => !ALLOWED_NS_URLS.has(u));
+      assert.strictEqual(htmlUrls.length, 0, `External URL(s) in customizer.html: ${htmlUrls.join(', ')}`);
+      assert.strictEqual(jsUrls.length, 0, `External URL(s) in customizer.js: ${jsUrls.join(', ')}`);
+    });
+
+    // 9d. renderer/app.js share disc, emoji-safe ellipsizeText, and obsCleanMode guards
+    check('app:share-disc-emoji-obs', () => {
+      assert(
+        /\bfunction\s+drawProceduralShareDisc\b/.test(appJsNoComments),
+        'drawProceduralShareDisc function missing from renderer/app.js'
+      );
+      assert.strictEqual(
+        /geom\.R\s*\*\s*1\.24/.test(appJsNoComments),
+        false,
+        'Legacy geom.R * 1.24 crop still present in renderer/app.js'
+      );
+
+      const ellipsizeMatch = /function\s+ellipsizeText\s*\([^)]*\)\s*\{([\s\S]*?)^\s{2}\}/m.exec(appJsNoComments);
+      assert(ellipsizeMatch, 'ellipsizeText function not found in renderer/app.js');
+      assert(
+        /\bArray\.from\s*\(/.test(ellipsizeMatch[1]),
+        'ellipsizeText must use Array.from for emoji-safe truncation'
+      );
+
+      const showToastMatch = /function\s+showToast\s*\([^)]*\)\s*\{([\s\S]{0,240})/.exec(appJsNoComments);
+      assert(showToastMatch, 'showToast function not found in renderer/app.js');
+      assert(
+        /\bobsCleanMode\b/.test(showToastMatch[1]),
+        'showToast must guard against settings.obsCleanMode'
+      );
+
+      const lShortcutMatch = /e\.key\s*===\s*'l'\s*\|\|\s*e\.key\s*===\s*'L'\)\s*\{([\s\S]{0,160})/.exec(appJsNoComments);
+      assert(lShortcutMatch, 'L keyboard shortcut handler not found in renderer/app.js');
+      assert(
+        /\bobsCleanMode\b/.test(lShortcutMatch[1]),
+        'L keyboard shortcut must guard against settings.obsCleanMode'
+      );
+    });
+
+    if (errors.length > 0) {
+      throw new Error(`${errors.length} regression check(s) failed:\n    ${errors.join('\n    ')}`);
+    }
+    return `codec(${codecPassedCount}/4) + i18n(${i18nSummary}) + customizer + app OK`;
+  });
 }
 
 // ── Summary Table ────────────────────────────────────────────────────────────

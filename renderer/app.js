@@ -125,6 +125,7 @@
   // Video error/stalled state (allows retry when re-selected)
   let videoFailedPath = null;
   let videoLoadToken = 0;
+  let videoStallTimer = null;
 
   // Optimistic play/pause & theme cycle state
   let optimisticPlaying = null;
@@ -253,7 +254,7 @@
     const opacity = clamp(Number.isFinite(settings.opacity) ? settings.opacity : 1, 0.25, 1);
     rootStyle.setProperty('--widget-opacity', String(opacity));
 
-    const tilt = Number.isFinite(settings.trackTilt) ? clamp(settings.trackTilt, -12, 12) : 0;
+    const tilt = Number.isFinite(settings.trackTilt) ? clamp(settings.trackTilt, -15, 15) : 0;
     rootStyle.setProperty('--track-tilt-y', `${tilt}deg`);
     rootStyle.setProperty('--track-tilt-x', `${(Math.abs(tilt) * 0.22).toFixed(2)}deg`);
 
@@ -402,7 +403,15 @@
     }
   }
 
+  function clearVideoStallTimer() {
+    if (videoStallTimer) {
+      clearTimeout(videoStallTimer);
+      videoStallTimer = null;
+    }
+  }
+
   function loadVideo(videoPath, forceRetry = false) {
+    clearVideoStallTimer();
     if (!videoPath) {
       videoFailedPath = null;
       videoEl.pause();
@@ -429,7 +438,12 @@
     });
   }
 
+  videoEl.addEventListener('playing', () => {
+    clearVideoStallTimer();
+  });
+
   videoEl.addEventListener('error', () => {
+    clearVideoStallTimer();
     if (settings.videoPath) {
       videoFailedPath = settings.videoPath;
       showToast('warning', t.toastVideoError || 'Video unavailable', '', 2000);
@@ -437,10 +451,12 @@
   });
 
   videoEl.addEventListener('stalled', () => {
+    clearVideoStallTimer();
     if (settings.videoPath && videoEl.readyState < 2) {
       // Attempt one gentle recovery if still attached
       const pathAtStall = settings.videoPath;
-      setTimeout(() => {
+      videoStallTimer = setTimeout(() => {
+        videoStallTimer = null;
         if (settings.videoPath === pathAtStall && videoEl.readyState < 2 && videoFailedPath !== pathAtStall) {
           videoEl.play().catch(() => {});
         }
@@ -448,13 +464,12 @@
     }
   });
 
-  function applySettings(newSettings, isPreview = false) {
+  function applySettings(newSettings) {
     if (!newSettings || typeof newSettings !== 'object') return;
     const prevVideo = settings.videoPath;
-    const prevThemeKey = `${settings.themeId}|${JSON.stringify(settings.themeOverrides || null)}`;
     settings = { ...settings, ...newSettings };
 
-    const platterScale = clamp(Number.isFinite(settings.platterScale) ? settings.platterScale : 1.0, 0.7, 1.2);
+    const platterScale = clamp(Number.isFinite(settings.platterScale) ? settings.platterScale : 1.0, 0.65, 1.35);
     settings.platterScale = platterScale;
 
     const obsClean = Boolean(settings.obsCleanMode);
@@ -474,11 +489,6 @@
     if (typeof scratchEngine.setVisualizerEnabled === 'function') {
       const vis = renderer.getTheme().visualizer;
       scratchEngine.setVisualizerEnabled(Boolean(vis.enabled && vis.style && vis.style !== 'off'));
-    }
-
-    const nextThemeKey = `${settings.themeId}|${JSON.stringify(settings.themeOverrides || null)}`;
-    if (!isPreview && nextThemeKey !== prevThemeKey) {
-      // Theme changed cleanly
     }
 
     if (settings.videoPath !== prevVideo) {
