@@ -844,6 +844,7 @@ function startApp() {
       thickFrame: false,
       roundedCorners: false,
       hasShadow: false,
+      backgroundColor: '#00000000',
       resizable: false,
       maximizable: false,
       minimizable: false,
@@ -905,10 +906,9 @@ function startApp() {
 
     mainWindow.on('blur', () => {
       if (!mainWindow || mainWindow.isDestroyed()) return;
-      if (settingsStore.getAll().layerMode === 'top') {
+      if (settingsStore.getAll().layerMode === 'top' && !mainWindow.isAlwaysOnTop()) {
         mainWindow.setAlwaysOnTop(true, isWin ? 'screen-saver' : 'floating', 1);
       }
-      sendEnsureFrameless();
     });
 
     mainWindow.on('show', () => {
@@ -920,7 +920,7 @@ function startApp() {
     });
 
     mainWindow.on('focus', () => {
-      sendEnsureFrameless();
+      // Avoid redundant SetWindowPos/DWM redraws on every focus toggle
     });
 
     mainWindow.on('closed', () => {
