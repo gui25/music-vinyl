@@ -12,8 +12,6 @@ const {
 const path = require('path');
 const fs = require('fs');
 const net = require('net');
-const zlib = require('zlib');
-const { Readable } = require('stream');
 const { spawn } = require('child_process');
 const {
   SettingsStore,
@@ -29,6 +27,18 @@ const {
 } = require('./settings');
 const { LANGUAGES, getTranslations } = require('./i18n');
 const { PlatformBridge } = require('./platform-bridge');
+const { registerMediaScheme, registerMediaProtocol } = require('./media-protocol');
+const {
+  getWindowHwndString,
+  computeDefaultMainBounds,
+  computeCenteredBounds,
+  computeResizedBoundsKeepCenter,
+  computeCustomizerBounds,
+  sanitizeCustomHudBounds,
+  isPointInsideWidget,
+  getAppIcon
+} = require('./window-helpers');
+const { buildContextMenu, buildTrayMenu } = require('./menu-builder');
 
 process.on('uncaughtException', (err) => {
   console.error('[main] Uncaught exception:', err);
@@ -41,17 +51,7 @@ process.on('unhandledRejection', (reason) => {
 // Allow Web Audio AudioContext to start immediately without requiring a gesture
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 
-protocol.registerSchemesAsPrivileged([
-  {
-    scheme: 'vinyl-media',
-    privileges: {
-      standard: true,
-      secure: true,
-      supportFetchAPI: true,
-      stream: true
-    }
-  }
-]);
+registerMediaScheme(protocol);
 
 const ALLOWED_MEDIA_COMMANDS = new Set([
   'play',
@@ -69,84 +69,84 @@ const FALLBACK_THEME_CATALOG = [
     category: 'gta6',
     accent: '#ea027b',
     secondary: '#ffa121',
-    defaults: { customAccent: '#ea027b', customSecondary: '#ffa121', vinylMaterial: 'translucent-smoke', tonearmFinish: 'anodized-pink', spindleStyle: 'led-ring', badgeStyle: 'neon-border', visualizerMode: 'ring-bars', showProgressRing: true }
+    defaults: { customAccent: '#ea027b', customSecondary: '#ffa121', vinylMaterial: 'translucent-smoke', tonearmFinish: 'anodized-pink', spindleStyle: 'led-ring', badgeStyle: 'neon-border', visualizerMode: 'ring-bars', showProgressRing: true, showVinylParticles: true }
   },
   {
     id: 'gta6-leonida-ocean',
     category: 'gta6',
     accent: '#50b9de',
     secondary: '#e1417e',
-    defaults: { customAccent: '#50b9de', customSecondary: '#e1417e', vinylMaterial: 'neon-splatter', tonearmFinish: 'anodized-cyan', spindleStyle: 'led-ring', badgeStyle: 'neon-border', visualizerMode: 'waveform', showProgressRing: true }
+    defaults: { customAccent: '#50b9de', customSecondary: '#e1417e', vinylMaterial: 'neon-splatter', tonearmFinish: 'anodized-cyan', spindleStyle: 'led-ring', badgeStyle: 'neon-border', visualizerMode: 'waveform', showProgressRing: true, showVinylParticles: true }
   },
   {
     id: 'gta6-vice-gold',
     category: 'gta6',
     accent: '#ffc521',
     secondary: '#a678c4',
-    defaults: { customAccent: '#ffc521', customSecondary: '#a678c4', vinylMaterial: 'gold-foil', tonearmFinish: 'brushed-gold', spindleStyle: 'gold-cap', badgeStyle: 'glass-pill', visualizerMode: 'vu-arc', showProgressRing: true }
+    defaults: { customAccent: '#ffc521', customSecondary: '#a678c4', vinylMaterial: 'gold-foil', tonearmFinish: 'brushed-gold', spindleStyle: 'gold-cap', badgeStyle: 'glass-pill', visualizerMode: 'vu-arc', showProgressRing: true, showVinylParticles: true }
   },
   {
     id: 'gta6-midnight-flamingo',
     category: 'gta6',
     accent: '#ff568f',
     secondary: '#79b7cc',
-    defaults: { customAccent: '#ff568f', customSecondary: '#79b7cc', vinylMaterial: 'marble-swirl', tonearmFinish: 'matte-black', spindleStyle: 'diamond', badgeStyle: 'neon-border', visualizerMode: 'radial-dots', showProgressRing: true }
+    defaults: { customAccent: '#ff568f', customSecondary: '#79b7cc', vinylMaterial: 'marble-swirl', tonearmFinish: 'matte-black', spindleStyle: 'diamond', badgeStyle: 'neon-border', visualizerMode: 'radial-dots', showProgressRing: true, showVinylParticles: true }
   },
   {
     id: 'obsidian-studio',
     category: 'studio',
     accent: '#f2ead6',
     secondary: '#8c9099',
-    defaults: { customAccent: '#f2ead6', customSecondary: '#8c9099', vinylMaterial: 'classic-black', tonearmFinish: 'chrome', spindleStyle: 'classic-chrome', badgeStyle: 'glass-pill', visualizerMode: 'pulse-halo', showProgressRing: true }
+    defaults: { customAccent: '#f2ead6', customSecondary: '#8c9099', vinylMaterial: 'classic-black', tonearmFinish: 'chrome', spindleStyle: 'classic-chrome', badgeStyle: 'glass-pill', visualizerMode: 'pulse-halo', showProgressRing: true, showVinylParticles: false }
   },
   {
     id: 'champagne-gold',
     category: 'studio',
     accent: '#e4c07a',
     secondary: '#faeccb',
-    defaults: { customAccent: '#e4c07a', customSecondary: '#faeccb', vinylMaterial: 'gold-foil', tonearmFinish: 'brushed-gold', spindleStyle: 'gold-cap', badgeStyle: 'glass-pill', visualizerMode: 'pulse-halo', showProgressRing: true }
+    defaults: { customAccent: '#e4c07a', customSecondary: '#faeccb', vinylMaterial: 'gold-foil', tonearmFinish: 'brushed-gold', spindleStyle: 'gold-cap', badgeStyle: 'glass-pill', visualizerMode: 'pulse-halo', showProgressRing: true, showVinylParticles: true }
   },
   {
     id: 'arctic-glass',
     category: 'studio',
     accent: '#a4e0f8',
     secondary: '#e8f7ff',
-    defaults: { customAccent: '#a4e0f8', customSecondary: '#e8f7ff', vinylMaterial: 'clear-crystal', tonearmFinish: 'titanium', spindleStyle: 'classic-chrome', badgeStyle: 'glass-pill', visualizerMode: 'waveform', showProgressRing: true }
+    defaults: { customAccent: '#a4e0f8', customSecondary: '#e8f7ff', vinylMaterial: 'clear-crystal', tonearmFinish: 'titanium', spindleStyle: 'classic-chrome', badgeStyle: 'glass-pill', visualizerMode: 'waveform', showProgressRing: true, showVinylParticles: true }
   },
   {
     id: 'cyber-emerald',
     category: 'studio',
     accent: '#10e88a',
     secondary: '#149466',
-    defaults: { customAccent: '#10e88a', customSecondary: '#149466', vinylMaterial: 'neon-splatter', tonearmFinish: 'matte-black', spindleStyle: 'led-ring', badgeStyle: 'neon-border', visualizerMode: 'ring-bars', showProgressRing: true }
+    defaults: { customAccent: '#10e88a', customSecondary: '#149466', vinylMaterial: 'neon-splatter', tonearmFinish: 'matte-black', spindleStyle: 'led-ring', badgeStyle: 'neon-border', visualizerMode: 'ring-bars', showProgressRing: true, showVinylParticles: true }
   },
   {
     id: 'sakura-lofi',
     category: 'aesthetic',
     accent: '#f4a8c0',
     secondary: '#e8c4b2',
-    defaults: { customAccent: '#f4a8c0', customSecondary: '#e8c4b2', vinylMaterial: 'marble-swirl', tonearmFinish: 'rose-gold', spindleStyle: 'minimal-dot', badgeStyle: 'glass-pill', visualizerMode: 'radial-dots', showProgressRing: true }
+    defaults: { customAccent: '#f4a8c0', customSecondary: '#e8c4b2', vinylMaterial: 'marble-swirl', tonearmFinish: 'rose-gold', spindleStyle: 'minimal-dot', badgeStyle: 'glass-pill', visualizerMode: 'radial-dots', showProgressRing: true, showVinylParticles: true }
   },
   {
     id: 'retro-amber',
     category: 'aesthetic',
     accent: '#e09438',
     secondary: '#f2daa8',
-    defaults: { customAccent: '#e09438', customSecondary: '#f2daa8', vinylMaterial: 'translucent-smoke', tonearmFinish: 'brushed-gold', spindleStyle: 'gold-cap', badgeStyle: 'retro-label', visualizerMode: 'vu-arc', showProgressRing: true }
+    defaults: { customAccent: '#e09438', customSecondary: '#f2daa8', vinylMaterial: 'translucent-smoke', tonearmFinish: 'brushed-gold', spindleStyle: 'gold-cap', badgeStyle: 'retro-label', visualizerMode: 'vu-arc', showProgressRing: true, showVinylParticles: true }
   },
   {
     id: 'crimson-vinyl',
     category: 'aesthetic',
     accent: '#e02848',
     secondary: '#ff808e',
-    defaults: { customAccent: '#e02848', customSecondary: '#ff808e', vinylMaterial: 'marble-swirl', tonearmFinish: 'matte-black', spindleStyle: 'led-ring', badgeStyle: 'neon-border', visualizerMode: 'ring-bars', showProgressRing: true }
+    defaults: { customAccent: '#e02848', customSecondary: '#ff808e', vinylMaterial: 'marble-swirl', tonearmFinish: 'matte-black', spindleStyle: 'led-ring', badgeStyle: 'neon-border', visualizerMode: 'ring-bars', showProgressRing: true, showVinylParticles: true }
   },
   {
     id: 'ocean-breeze',
     category: 'aesthetic',
     accent: '#60c8d0',
     secondary: '#a4e4e0',
-    defaults: { customAccent: '#60c8d0', customSecondary: '#a4e4e0', vinylMaterial: 'translucent-smoke', tonearmFinish: 'titanium', spindleStyle: 'minimal-dot', badgeStyle: 'glass-pill', visualizerMode: 'waveform', showProgressRing: true }
+    defaults: { customAccent: '#60c8d0', customSecondary: '#a4e4e0', vinylMaterial: 'translucent-smoke', tonearmFinish: 'titanium', spindleStyle: 'minimal-dot', badgeStyle: 'glass-pill', visualizerMode: 'waveform', showProgressRing: true, showVinylParticles: true }
   }
 ];
 
@@ -198,10 +198,9 @@ function startApp() {
   let bridgeReady = false;
   let windowRevealed = false;
 
-  function escapeMenuLabel(label) {
-    const str = String(label == null ? '' : label);
-    return isWin ? str.replace(/&/g, '&&') : str;
-  }
+  const getIcon = () => getAppIcon({ nativeImage, baseDir: path.join(__dirname, '..') });
+  const getHwnd = (win) => getWindowHwndString(win, isWin);
+  const sanitizePresetConfig = (config) => sanitizePartial(config, { allowlist: ALLOWED_VISUAL_KEYS });
 
   function safeSend(win, channel, ...args) {
     if (!win || win.isDestroyed()) return false;
@@ -257,69 +256,8 @@ function startApp() {
     return getTranslations(lang);
   }
 
-  function getThemeCatalog() {
-    const mod = loadThemesSafe();
-    const rawThemes = mod ? (mod.THEMES || mod.THEME_LIST || mod.THEME_MAP) : null;
-    let list = [];
-
-    if (Array.isArray(rawThemes)) {
-      list = rawThemes;
-    } else if (rawThemes && typeof rawThemes === 'object') {
-      list = Object.keys(rawThemes).map((id) => ({ id, ...rawThemes[id] }));
-    }
-
-    if (list.length === 0) {
-      return FALLBACK_THEME_CATALOG.map((item) => ({
-        ...item,
-        name: item.id,
-        defaults: { ...item.defaults }
-      }));
-    }
-
-    return list
-      .filter((item) => item && typeof item === 'object' && typeof item.id === 'string')
-      .map((item) => {
-        const rawDefaults = isPlainObject(item.defaults)
-          ? item.defaults
-          : isPlainObject(item.config)
-            ? item.config
-            : isPlainObject(item.settings)
-              ? item.settings
-              : {};
-        return {
-          ...item,
-          id: item.id,
-          category: typeof item.category === 'string'
-            ? item.category
-            : typeof item.group === 'string'
-              ? item.group
-              : inferThemeCategory(item.id),
-          name: item.name || item.label || item.id,
-          accent: item.accent || rawDefaults.customAccent || '#ea027b',
-          secondary: item.secondary || rawDefaults.customSecondary || '#50b9de',
-          defaults: sanitizePartial(rawDefaults, { allowlist: ALLOWED_VISUAL_KEYS })
-        };
-      });
-  }
-
-  function inferThemeCategory(id) {
-    if (id.startsWith('gta6-') || id.startsWith('gta-') || id.startsWith('vice-')) return 'gta6';
-    if (id.startsWith('studio-')) return 'studio';
-    return 'aesthetic';
-  }
-
-  function getThemeDisplayName(theme, t) {
-    const key = `theme_${theme.id}`;
-    if (t && typeof t[key] === 'string') return t[key];
-    return theme.name || theme.id;
-  }
-
-  function getThemeDefaultsForId(themeId) {
-    const catalog = getThemeCatalog();
-    const theme = catalog.find((item) => item.id === themeId);
-    if (!theme) return null;
-    const mod = loadThemesSafe();
-    let defaults = isPlainObject(theme.defaults) ? { ...theme.defaults } : {};
+  function normalizeThemeDefaults(themeId, rawDefaults, mod) {
+    let defaults = isPlainObject(rawDefaults) ? { ...rawDefaults } : {};
     if (mod && typeof mod.getThemeDefaults === 'function') {
       const modDefaults = mod.getThemeDefaults(themeId);
       if (isPlainObject(modDefaults)) {
@@ -336,8 +274,83 @@ function startApp() {
     if (typeof defaults.progressArcEnabled === 'boolean' && typeof defaults.showProgressRing !== 'boolean') {
       defaults.showProgressRing = defaults.progressArcEnabled;
     }
-    defaults.themeId = theme.id;
+    if (typeof defaults.ambientParticles === 'string' && typeof defaults.showVinylParticles !== 'boolean') {
+      defaults.showVinylParticles = defaults.ambientParticles !== 'none';
+    }
+    defaults.themeId = themeId;
     return sanitizePartial(defaults, { allowlist: ALLOWED_VISUAL_KEYS });
+  }
+
+  function getThemeCatalog() {
+    const mod = loadThemesSafe();
+    const rawThemes = mod ? (mod.THEMES || mod.THEME_LIST || mod.THEME_MAP) : null;
+    let list = [];
+
+    if (Array.isArray(rawThemes)) {
+      list = rawThemes;
+    } else if (rawThemes && typeof rawThemes === 'object') {
+      list = Object.keys(rawThemes).map((id) => ({ id, ...rawThemes[id] }));
+    }
+
+    if (list.length === 0) {
+      return FALLBACK_THEME_CATALOG.map((item) => ({
+        ...item,
+        name: item.id,
+        defaults: sanitizePartial(
+          { themeId: item.id, ...item.defaults },
+          { allowlist: ALLOWED_VISUAL_KEYS }
+        )
+      }));
+    }
+
+    return list
+      .filter((item) => item && typeof item === 'object' && typeof item.id === 'string')
+      .map((item) => {
+        const rawDefaults = isPlainObject(item.defaults)
+          ? item.defaults
+          : isPlainObject(item.config)
+            ? item.config
+            : isPlainObject(item.settings)
+              ? item.settings
+              : {};
+        const defaults = getThemeDefaultsForId(item.id, rawDefaults, mod) || {};
+        return {
+          ...item,
+          id: item.id,
+          category: typeof item.category === 'string'
+            ? item.category
+            : typeof item.group === 'string'
+              ? item.group
+              : inferThemeCategory(item.id),
+          name: item.name || item.label || item.id,
+          accent: item.accent || item.ui?.accentHex || rawDefaults.customAccent || defaults.customAccent || '#ea027b',
+          secondary: item.secondary || item.ui?.secondaryHex || rawDefaults.customSecondary || defaults.customSecondary || '#50b9de',
+          defaults
+        };
+      });
+  }
+
+  function inferThemeCategory(id) {
+    if (id.startsWith('gta6-') || id.startsWith('gta-') || id.startsWith('vice-')) return 'gta6';
+    if (id.startsWith('studio-')) return 'studio';
+    return 'aesthetic';
+  }
+
+  function getThemeDisplayName(theme, t) {
+    const key = `theme_${theme.id}`;
+    if (t && typeof t[key] === 'string') return t[key];
+    return theme.name || theme.id;
+  }
+
+  function getThemeDefaultsForId(themeId, rawDefaults, mod = loadThemesSafe()) {
+    if (typeof themeId !== 'string' || !themeId) return null;
+    if (rawDefaults !== undefined) {
+      return normalizeThemeDefaults(themeId, rawDefaults, mod);
+    }
+    const catalog = getThemeCatalog();
+    const theme = catalog.find((item) => item.id === themeId);
+    if (!theme) return null;
+    return { ...theme.defaults };
   }
 
   function getThemesPayload() {
@@ -353,276 +366,6 @@ function startApp() {
       spindleStyles: Array.isArray(enums.spindleStyle) ? enums.spindleStyle : null,
       badgeStyles: Array.isArray(enums.badgeStyle) ? enums.badgeStyle : null
     };
-  }
-
-  function getWindowDimensions(discSize) {
-    const width = Math.round(discSize * 1.34);
-    const height = Math.round(discSize * 1.18);
-    return { width, height };
-  }
-
-  function getWindowHwndString(win) {
-    if (!isWin || !win || win.isDestroyed()) return null;
-    try {
-      const buf = win.getNativeWindowHandle();
-      if (buf.length >= 8) {
-        return buf.readBigUInt64LE(0).toString();
-      }
-      return buf.readUInt32LE(0).toString();
-    } catch {
-      return null;
-    }
-  }
-
-  function normalizePathForCompare(p) {
-    const resolved = path.resolve(p);
-    return isWin ? resolved.toLowerCase() : resolved;
-  }
-
-  function getMimeType(filePath) {
-    const ext = path.extname(filePath).toLowerCase();
-    switch (ext) {
-      case '.mp4':
-      case '.m4v':
-        return 'video/mp4';
-      case '.webm':
-        return 'video/webm';
-      case '.mov':
-        return 'video/quicktime';
-      case '.mkv':
-        return 'video/x-matroska';
-      case '.avi':
-        return 'video/x-msvideo';
-      default:
-        return 'application/octet-stream';
-    }
-  }
-
-  function parseByteRange(rangeHeader, fileSize) {
-    if (!rangeHeader || typeof rangeHeader !== 'string') return null;
-    const match = /^bytes=(\d*)-(\d*)$/i.exec(rangeHeader.trim());
-    if (!match) return { invalid: true };
-
-    const startStr = match[1];
-    const endStr = match[2];
-    if (!startStr && !endStr) return { invalid: true };
-
-    if (fileSize <= 0) return { invalid: true };
-
-    let start;
-    let end;
-
-    if (startStr === '') {
-      // Suffix range: bytes=-N
-      const suffixLen = Number.parseInt(endStr, 10);
-      if (!Number.isFinite(suffixLen) || suffixLen <= 0) return { invalid: true };
-      start = Math.max(0, fileSize - suffixLen);
-      end = fileSize - 1;
-    } else {
-      start = Number.parseInt(startStr, 10);
-      if (!Number.isFinite(start) || start < 0 || start >= fileSize) return { invalid: true };
-      if (endStr === '') {
-        end = fileSize - 1;
-      } else {
-        end = Number.parseInt(endStr, 10);
-        if (!Number.isFinite(end) || end < start) return { invalid: true };
-        end = Math.min(end, fileSize - 1);
-      }
-    }
-
-    return { start, end };
-  }
-
-  function registerMediaProtocol() {
-    protocol.handle('vinyl-media', async (request) => {
-      const baseHeaders = { 'X-Content-Type-Options': 'nosniff' };
-      try {
-        const method = (request.method || 'GET').toUpperCase();
-        if (method !== 'GET') {
-          return new Response('Method not allowed', { status: 405, headers: baseHeaders });
-        }
-
-        const url = new URL(request.url);
-        const requestedPath = url.searchParams.get('path');
-        const activeVideoPath = settingsStore ? settingsStore.getAll().videoPath : null;
-
-        if (!requestedPath || !activeVideoPath || typeof activeVideoPath !== 'string') {
-          return new Response('Forbidden', { status: 403, headers: baseHeaders });
-        }
-
-        if (normalizePathForCompare(requestedPath) !== normalizePathForCompare(activeVideoPath)) {
-          return new Response('Forbidden', { status: 403, headers: baseHeaders });
-        }
-
-        let stat;
-        try {
-          stat = await fs.promises.stat(activeVideoPath);
-        } catch {
-          return new Response('Not found', { status: 404, headers: baseHeaders });
-        }
-
-        if (!stat.isFile()) {
-          return new Response('Not found', { status: 404, headers: baseHeaders });
-        }
-
-        const fileSize = stat.size;
-        const mimeType = getMimeType(activeVideoPath);
-        const rangeHeader = request.headers.get('range');
-
-        const createSafeWebStream = (opts) => {
-          const nodeStream = fs.createReadStream(activeVideoPath, opts);
-          nodeStream.on('error', () => {
-            try {
-              nodeStream.destroy();
-            } catch {}
-          });
-          if (request.signal) {
-            const onAbort = () => {
-              try {
-                nodeStream.destroy();
-              } catch {}
-            };
-            if (request.signal.aborted) {
-              onAbort();
-            } else {
-              request.signal.addEventListener('abort', onAbort, { once: true });
-              nodeStream.once('close', () => {
-                try {
-                  request.signal.removeEventListener('abort', onAbort);
-                } catch {}
-              });
-            }
-          }
-          return Readable.toWeb(nodeStream);
-        };
-
-        if (rangeHeader) {
-          const parsed = parseByteRange(rangeHeader, fileSize);
-          if (!parsed || parsed.invalid) {
-            return new Response('Range not satisfiable', {
-              status: 416,
-              headers: {
-                ...baseHeaders,
-                'Content-Range': `bytes */${fileSize}`
-              }
-            });
-          }
-
-          const { start, end } = parsed;
-          const chunkSize = end - start + 1;
-          return new Response(createSafeWebStream({ start, end }), {
-            status: 206,
-            headers: {
-              ...baseHeaders,
-              'Content-Range': `bytes ${start}-${end}/${fileSize}`,
-              'Accept-Ranges': 'bytes',
-              'Content-Length': String(chunkSize),
-              'Content-Type': mimeType
-            }
-          });
-        }
-
-        if (fileSize === 0) {
-          return new Response(null, {
-            status: 200,
-            headers: {
-              ...baseHeaders,
-              'Accept-Ranges': 'bytes',
-              'Content-Length': '0',
-              'Content-Type': mimeType
-            }
-          });
-        }
-
-        return new Response(createSafeWebStream(), {
-          status: 200,
-          headers: {
-            ...baseHeaders,
-            'Accept-Ranges': 'bytes',
-            'Content-Length': String(fileSize),
-            'Content-Type': mimeType
-          }
-        });
-      } catch {
-        return new Response('Internal error', { status: 500, headers: baseHeaders });
-      }
-    });
-  }
-
-  function createTrayVinylIcon() {
-    const size = 32;
-    const raw = Buffer.alloc(size * (1 + size * 4));
-    const cx = (size - 1) / 2;
-    const cy = (size - 1) / 2;
-
-    for (let y = 0; y < size; y++) {
-      const rowStart = y * (1 + size * 4);
-      raw[rowStart] = 0;
-      for (let x = 0; x < size; x++) {
-        const dx = x - cx;
-        const dy = y - cy;
-        const dist = Math.sqrt(dx * dx + dy * dy);
-        const idx = rowStart + 1 + x * 4;
-
-        let r = 0, g = 0, b = 0, a = 0;
-        if (dist <= 15.0) {
-          const edgeAlpha = Math.max(0, Math.min(1, 15.0 - dist + 0.5));
-          if (dist <= 1.6) {
-            r = 210; g = 210; b = 215; a = 255;
-          } else if (dist <= 5.4) {
-            r = 218; g = 214; b = 205; a = 255;
-          } else {
-            const angle = Math.atan2(dy, dx);
-            const sheen = Math.pow(Math.max(0, Math.cos(angle * 2 + 1.2)), 6) * 48;
-            const groove = Math.sin(dist * 2.5) * 6;
-            const base = Math.max(12, Math.min(255, Math.round(22 + sheen + groove)));
-            r = base; g = base; b = base + 3;
-            a = Math.round(255 * edgeAlpha);
-          }
-        }
-
-        raw[idx] = r;
-        raw[idx + 1] = g;
-        raw[idx + 2] = b;
-        raw[idx + 3] = a;
-      }
-    }
-
-    function crc32(buf) {
-      let crc = 0xffffffff;
-      for (let i = 0; i < buf.length; i++) {
-        crc ^= buf[i];
-        for (let j = 0; j < 8; j++) {
-          crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0);
-        }
-      }
-      return (crc ^ 0xffffffff) >>> 0;
-    }
-
-    function pngChunk(type, data) {
-      const typeBuf = Buffer.from(type, 'ascii');
-      const lenBuf = Buffer.alloc(4);
-      lenBuf.writeUInt32BE(data.length, 0);
-      const crcBuf = Buffer.alloc(4);
-      crcBuf.writeUInt32BE(crc32(Buffer.concat([typeBuf, data])), 0);
-      return Buffer.concat([lenBuf, typeBuf, data, crcBuf]);
-    }
-
-    const ihdr = Buffer.alloc(13);
-    ihdr.writeUInt32BE(size, 0);
-    ihdr.writeUInt32BE(size, 4);
-    ihdr[8] = 8;
-    ihdr[9] = 6;
-
-    const compressed = zlib.deflateSync(raw);
-    const png = Buffer.concat([
-      Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
-      pngChunk('IHDR', ihdr),
-      pngChunk('IDAT', compressed),
-      pngChunk('IEND', Buffer.alloc(0))
-    ]);
-
-    return nativeImage.createFromBuffer(png);
   }
 
   function startAudioTcpServer() {
@@ -691,7 +434,7 @@ function startApp() {
       return;
     }
 
-    const vinylHwnd = getWindowHwndString(mainWindow);
+    const vinylHwnd = getHwnd(mainWindow);
     if (s.layerMode === 'top') {
       enforceAlwaysOnTop(mainWindow, true);
       sendToBridge({
@@ -879,30 +622,9 @@ function startApp() {
     }
   }
 
-  function ensureOnScreen(x, y, width, height) {
-    const displays = screen.getAllDisplays();
-    const visibleOnAny = displays.some((d) => {
-      const wa = d.workArea;
-      return (
-        x + width > wa.x + 40 &&
-        x < wa.x + wa.width - 40 &&
-        y + height > wa.y + 40 &&
-        y < wa.y + wa.height - 40
-      );
-    });
-
-    if (visibleOnAny) return { x: Math.round(x), y: Math.round(y) };
-
-    const primary = screen.getPrimaryDisplay().workArea;
-    return {
-      x: Math.round(primary.x + primary.width - width - 48),
-      y: Math.round(primary.y + (primary.height - height) / 2)
-    };
-  }
-
   function sendEnsureFrameless() {
     if (!isWin || !mainWindow || mainWindow.isDestroyed()) return;
-    const vinylHwnd = getWindowHwndString(mainWindow);
+    const vinylHwnd = getHwnd(mainWindow);
     if (vinylHwnd) {
       sendToBridge({ cmd: 'ensure_frameless', vinylHwnd });
     }
@@ -957,56 +679,14 @@ function startApp() {
 
       const cursor = screen.getCursorScreenPoint();
       const bounds = mainWindow.getBounds();
-      const lx = cursor.x - bounds.x;
-      const ly = cursor.y - bounds.y;
-      const W = bounds.width;
-      const H = bounds.height;
-      const discSize = s.size;
-      const platterScale = typeof s.platterScale === 'number' && Number.isFinite(s.platterScale)
-        ? s.platterScale
-        : 1.0;
-      const R = discSize * 0.5 * platterScale;
-      const cx = W * 0.415;
-      const cy = H * 0.48;
-
-      let inside = false;
-      if (lx >= 0 && lx <= W && ly >= 0 && ly <= H) {
-        const overDisc = Math.hypot(lx - cx, ly - cy) <= R + 6;
-        const overTonearm =
-          s.showTonearm &&
-          lx >= cx + R * 0.22 &&
-          lx <= W - 2 &&
-          ly >= 2 &&
-          ly <= cy + R * 0.62;
-        const kx = cx - R * 0.82;
-        const ky = cy + R * 0.82;
-        const kr = Math.max(12, R * 0.135);
-        const overSwitch = Math.hypot(lx - kx, ly - ky) <= kr * 1.45;
-
-        let overMiniControls = false;
-        if (s.showMiniControls) {
-          if (customHudBounds) {
-            const pad = 6;
-            overMiniControls =
-              lx >= customHudBounds.x - pad &&
-              lx <= customHudBounds.x + customHudBounds.width + pad &&
-              ly >= customHudBounds.y - pad &&
-              ly <= customHudBounds.y + customHudBounds.height + pad;
-          } else {
-            const pillHalfW = Math.min(W * 0.48, Math.max(76, discSize * 0.34));
-            const pillCenterY = Math.min(H - 22, cy + R + 18);
-            const pillTop = Math.min(H - 44, pillCenterY - 22);
-            const pillBottom = H;
-            overMiniControls =
-              lx >= cx - pillHalfW &&
-              lx <= cx + pillHalfW &&
-              ly >= pillTop &&
-              ly <= pillBottom;
-          }
-        }
-
-        inside = overDisc || overTonearm || overSwitch || overMiniControls;
-      }
+      const inside = isPointInsideWidget({
+        lx: cursor.x - bounds.x,
+        ly: cursor.y - bounds.y,
+        width: bounds.width,
+        height: bounds.height,
+        settings: s,
+        customHudBounds
+      });
 
       applyIgnoreMouse(!inside);
 
@@ -1058,40 +738,13 @@ function startApp() {
     }
   }
 
-  function getAppIcon() {
-    const icoPath = path.join(__dirname, '..', 'build', 'icon.ico');
-    const pngPath = path.join(__dirname, '..', 'build', 'icon.png');
-    const candidate = process.platform === 'win32' && fs.existsSync(icoPath)
-      ? icoPath
-      : fs.existsSync(pngPath)
-        ? pngPath
-        : null;
-    if (candidate) {
-      const img = nativeImage.createFromPath(candidate);
-      if (img && !img.isEmpty()) return img;
-    }
-    return createTrayVinylIcon();
-  }
-
   function createWindow() {
     const s = settingsStore.getAll();
-    const { width, height } = getWindowDimensions(s.size);
-    const primary = screen.getPrimaryDisplay().workArea;
-
-    let initX = s.x;
-    let initY = s.y;
-    if (typeof initX !== 'number' || typeof initY !== 'number') {
-      initX = primary.x + primary.width - width - 56;
-      initY = primary.y + Math.round((primary.height - height) / 2);
-    }
-    const safePos = ensureOnScreen(initX, initY, width, height);
+    const initialBounds = computeDefaultMainBounds(s, screen);
 
     mainWindow = new BrowserWindow({
-      x: safePos.x,
-      y: safePos.y,
-      width,
-      height,
-      icon: getAppIcon(),
+      ...initialBounds,
+      icon: getIcon(),
       show: false,
       transparent: true,
       frame: false,
@@ -1191,46 +844,20 @@ function startApp() {
     }
 
     const customizerHtml = path.join(__dirname, '..', 'renderer', 'customizer.html');
-    const winWidth = 440;
-    const winHeight = 700;
-
-    let display;
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      display = screen.getDisplayMatching(mainWindow.getBounds());
-    } else {
-      display = screen.getPrimaryDisplay();
-    }
-    const wa = display.workArea;
-
-    let x = Math.round(wa.x + (wa.width - winWidth) / 2);
-    let y = Math.round(wa.y + (wa.height - winHeight) / 2);
-
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      const mb = mainWindow.getBounds();
-      const gap = 16;
-      const leftCandidate = mb.x - winWidth - gap;
-      const rightCandidate = mb.x + mb.width + gap;
-
-      if (leftCandidate >= wa.x + 8) {
-        x = leftCandidate;
-      } else if (rightCandidate + winWidth <= wa.x + wa.width - 8) {
-        x = rightCandidate;
-      } else {
-        x = Math.max(wa.x + 8, Math.min(wa.x + wa.width - winWidth - 8, leftCandidate));
-      }
-
-      const centerY = mb.y + Math.round((mb.height - winHeight) / 2);
-      y = Math.max(wa.y + 8, Math.min(wa.y + wa.height - winHeight - 8, centerY));
-    }
+    const hasMain = mainWindow && !mainWindow.isDestroyed();
+    const display = hasMain
+      ? screen.getDisplayMatching(mainWindow.getBounds())
+      : screen.getPrimaryDisplay();
+    const bounds = computeCustomizerBounds({
+      mainBounds: hasMain ? mainWindow.getBounds() : null,
+      workArea: display.workArea
+    });
 
     customizerWindow = new BrowserWindow({
-      x,
-      y,
-      width: winWidth,
-      height: winHeight,
+      ...bounds,
       minWidth: 380,
       minHeight: 540,
-      icon: getAppIcon(),
+      icon: getIcon(),
       show: false,
       frame: false,
       transparent: true,
@@ -1301,17 +928,19 @@ function startApp() {
     rebuildTrayMenu();
   }
 
-  function applySettingSideEffects(updated) {
+  function applySettingSideEffects(updated, { skipBroadcast = false } = {}) {
     if (mainWindow && !mainWindow.isDestroyed()) {
       syncLayerWithBridge();
       if (updated.clickThroughLock) {
         applyIgnoreMouse(true);
       }
     }
-    broadcastSettings(updated);
+    if (!skipBroadcast) {
+      broadcastSettings(updated);
+    }
   }
 
-  function setLayerMode(mode, targetHwnd = null, expectedTitle = null) {
+  function setLayerMode(mode, targetHwnd = null, expectedTitle = null, options = {}) {
     if (mode !== 'top' && mode !== 'window' && mode !== 'wallpaper') {
       return settingsStore.getAll();
     }
@@ -1327,7 +956,7 @@ function startApp() {
       layerMode: mode,
       alwaysOnTop: mode === 'top'
     });
-    applySettingSideEffects(updated);
+    applySettingSideEffects(updated, options);
     return updated;
   }
 
@@ -1368,6 +997,9 @@ function startApp() {
     delete clean.language;
     delete clean.size;
 
+    const willChangeLanguage = Boolean(nextLanguage && nextLanguage !== current.language);
+    const sideEffectOpts = { skipBroadcast: willChangeLanguage };
+
     let updated = current;
     if (Object.keys(clean).length > 0) {
       updated = settingsStore.update(clean, options);
@@ -1379,17 +1011,17 @@ function startApp() {
 
     if (typeof nextSize === 'number' && Number.isFinite(nextSize) && nextSize !== updated.size) {
       if (!updated.pinned || options.allowSizeWhenPinned) {
-        updated = resizeWidgetKeepCenter(nextSize);
+        updated = resizeWidgetKeepCenter(nextSize, sideEffectOpts);
       }
     }
 
     if (nextLayerMode && nextLayerMode !== updated.layerMode) {
-      updated = setLayerMode(nextLayerMode);
+      updated = setLayerMode(nextLayerMode, null, null, sideEffectOpts);
     } else if (Object.keys(clean).length > 0) {
-      applySettingSideEffects(updated);
+      applySettingSideEffects(updated, sideEffectOpts);
     }
 
-    if (nextLanguage && nextLanguage !== updated.language) {
+    if (willChangeLanguage) {
       updated = changeLanguage(nextLanguage);
     }
 
@@ -1425,17 +1057,25 @@ function startApp() {
       enforceAlwaysOnTop(mainWindow, false);
 
       let settled = false;
+      let resolver;
       const timer = setTimeout(() => {
         if (settled) return;
         settled = true;
+        const idx = pendingLayerResolvers.indexOf(resolver);
+        if (idx !== -1) {
+          pendingLayerResolvers.splice(idx, 1);
+        }
         resolve({
           mode: latestLayerState.mode || 'wallpaper',
           displayLabel: latestLayerState.displayLabel || latestLayerState.targetTitle || t.toastWallpaper,
           targetTitle: latestLayerState.targetTitle || ''
         });
       }, 450);
+      if (typeof timer.unref === 'function') {
+        timer.unref();
+      }
 
-      pendingLayerResolvers.push((state) => {
+      resolver = (state) => {
         if (settled) return;
         settled = true;
         clearTimeout(timer);
@@ -1444,11 +1084,13 @@ function startApp() {
           displayLabel: state.displayLabel || state.targetTitle || '',
           targetTitle: state.targetTitle || ''
         });
-      });
+      };
+
+      pendingLayerResolvers.push(resolver);
 
       sendToBridge({
         cmd: 'lock_behind',
-        vinylHwnd: getWindowHwndString(mainWindow),
+        vinylHwnd: getHwnd(mainWindow),
         lockPageTitle: s.lockPageTitle
       });
     });
@@ -1457,40 +1099,33 @@ function startApp() {
   function centerWidget() {
     if (!mainWindow || mainWindow.isDestroyed()) return;
     const s = settingsStore.getAll();
-    const { width, height } = getWindowDimensions(s.size);
-    const primary = screen.getPrimaryDisplay().workArea;
-    const nx = Math.round(primary.x + (primary.width - width) / 2);
-    const ny = Math.round(primary.y + (primary.height - height) / 2);
-    mainWindow.setPosition(nx, ny);
-    settingsStore.update({ x: nx, y: ny });
+    const centered = computeCenteredBounds(s.size, screen.getPrimaryDisplay().workArea);
+    mainWindow.setPosition(centered.x, centered.y);
+    settingsStore.update({ x: centered.x, y: centered.y });
   }
 
-  function resizeWidgetKeepCenter(targetSize) {
+  function resizeWidgetKeepCenter(targetSize, options = {}) {
     if (!mainWindow || mainWindow.isDestroyed()) return settingsStore.getAll();
     if (typeof targetSize !== 'number' || !Number.isFinite(targetSize)) {
       return settingsStore.getAll();
     }
     const oldSettings = settingsStore.getAll();
-    const newSize = Math.max(180, Math.min(680, Math.round(targetSize)));
-    if (newSize === oldSettings.size) return oldSettings;
+    const resized = computeResizedBoundsKeepCenter(mainWindow.getBounds(), targetSize, screen);
+    if (resized.size === oldSettings.size) return oldSettings;
 
-    const bounds = mainWindow.getBounds();
-    const oldCenterX = bounds.x + bounds.width * 0.415;
-    const oldCenterY = bounds.y + bounds.height * 0.48;
-
-    const { width: newW, height: newH } = getWindowDimensions(newSize);
-    const rawX = Math.round(oldCenterX - newW * 0.415);
-    const rawY = Math.round(oldCenterY - newH * 0.48);
-    const safePos = ensureOnScreen(rawX, rawY, newW, newH);
-
-    mainWindow.setBounds({ x: safePos.x, y: safePos.y, width: newW, height: newH });
+    mainWindow.setBounds({
+      x: resized.x,
+      y: resized.y,
+      width: resized.width,
+      height: resized.height
+    });
     sendEnsureFrameless();
 
     const updated = settingsStore.update(
-      { size: newSize, x: safePos.x, y: safePos.y },
+      { size: resized.size, x: resized.x, y: resized.y },
       { deferSave: true }
     );
-    applySettingSideEffects(updated);
+    applySettingSideEffects(updated, options);
     return updated;
   }
 
@@ -1523,419 +1158,62 @@ function startApp() {
     return chosen;
   }
 
-  function buildLanguageSubmenu() {
-    const currentLang = settingsStore.getAll().language;
-    return LANGUAGES.map((lang) => ({
-      label: escapeMenuLabel(lang.label),
-      type: 'radio',
-      checked: currentLang === lang.code,
-      click: () => changeLanguage(lang.code)
-    }));
-  }
-
-  function buildThemeSubmenu(t) {
-    const s = settingsStore.getAll();
-    const catalog = getThemeCatalog();
-    const gtaThemes = catalog.filter((item) => item.category === 'gta6');
-    const studioThemes = catalog.filter((item) => item.category === 'studio');
-    const aestheticThemes = catalog.filter((item) => item.category !== 'gta6' && item.category !== 'studio');
-
-    const items = [
-      {
-        label: escapeMenuLabel(t.customizeStudio),
-        accelerator: 'CmdOrCtrl+,',
-        click: () => openCustomizerWindow()
-      }
-    ];
-
-    const pushSection = (headerLabel, list) => {
-      if (list.length === 0) return;
-      items.push({ type: 'separator' });
-      items.push({ label: escapeMenuLabel(headerLabel), enabled: false });
-      for (const theme of list) {
-        items.push({
-          label: escapeMenuLabel(getThemeDisplayName(theme, t)),
-          type: 'radio',
-          checked: s.themeId === theme.id,
-          click: () => applyThemeById(theme.id)
-        });
-      }
+  function getSharedMenuOptions() {
+    return {
+      Menu,
+      settings: settingsStore.getAll(),
+      t: getT(),
+      isWin,
+      languages: LANGUAGES,
+      catalog: getThemeCatalog(),
+      getThemeDisplayName,
+      sanitizePresetConfig,
+      latestLayerState,
+      activeTargetHwnd,
+      onOpenCustomizer: () => openCustomizerWindow(),
+      onApplyTheme: (themeId) => applyThemeById(themeId),
+      onApplyPreset: (cleanConfig) => applySettingSideEffects(settingsStore.update(cleanConfig)),
+      onUpdateSettings: (partial) => applySettingSideEffects(settingsStore.update(partial)),
+      onResetVisuals: () => applySettingSideEffects(settingsStore.update({ ...VISUAL_DEFAULTS })),
+      onSetLayerMode: (mode, hwnd, title) => setLayerMode(mode, hwnd, title),
+      onLockBehindLayer: () => lockBehindLayer(),
+      onToggleLockPageTitle: (checked) => {
+        const s = settingsStore.getAll();
+        if (checked && s.layerMode === 'window' && latestLayerState.targetTitle) {
+          activeExpectedTitle = latestLayerState.targetTitle;
+        }
+        applySettingSideEffects(settingsStore.update({ lockPageTitle: checked }));
+      },
+      onChangeLanguage: (langCode) => changeLanguage(langCode),
+      onCenterWidget: () => centerWidget(),
+      onQuit: () => app.quit()
     };
-
-    pushSection(t.themeGtaSection, gtaThemes);
-    pushSection(t.themeStudioSection, studioThemes);
-    pushSection(t.themeAestheticSection, aestheticThemes);
-
-    if (Array.isArray(s.userPresets) && s.userPresets.length > 0) {
-      items.push({ type: 'separator' });
-      items.push({
-        label: escapeMenuLabel(t.presetsMenu),
-        submenu: s.userPresets.map((preset) => ({
-          label: escapeMenuLabel(preset.name),
-          click: () => {
-            const cleanConfig = sanitizePartial(preset.config, { allowlist: ALLOWED_VISUAL_KEYS });
-            if (Object.keys(cleanConfig).length > 0) {
-              applySettingSideEffects(settingsStore.update(cleanConfig));
-            }
-          }
-        }))
-      });
-    }
-
-    items.push({ type: 'separator' });
-    items.push({
-      label: escapeMenuLabel(t.progressRing),
-      type: 'checkbox',
-      checked: s.showProgressRing,
-      click: (item) => applySettingSideEffects(settingsStore.update({ showProgressRing: item.checked }))
-    });
-    items.push({
-      label: escapeMenuLabel(t.miniControls),
-      type: 'checkbox',
-      checked: s.showMiniControls,
-      click: (item) => applySettingSideEffects(settingsStore.update({ showMiniControls: item.checked }))
-    });
-    items.push({
-      label: escapeMenuLabel(t.particlesToggle),
-      type: 'checkbox',
-      checked: s.showVinylParticles,
-      click: (item) => applySettingSideEffects(settingsStore.update({ showVinylParticles: item.checked }))
-    });
-    items.push({
-      label: escapeMenuLabel(t.resetVisuals),
-      click: () => applySettingSideEffects(settingsStore.update({ ...VISUAL_DEFAULTS }))
-    });
-
-    return items;
-  }
-
-  function buildLayerSubmenu(t) {
-    const s = settingsStore.getAll();
-    const windows = Array.isArray(latestLayerState.windows) ? latestLayerState.windows : [];
-
-    const items = [
-      {
-        label: escapeMenuLabel(t.layerTop),
-        type: 'radio',
-        checked: s.layerMode === 'top',
-        click: () => setLayerMode('top')
-      }
-    ];
-
-    if (isWin) {
-      items.push({
-        label: escapeMenuLabel(t.layerLockBehind),
-        type: 'radio',
-        checked: s.layerMode === 'window',
-        click: () => { void lockBehindLayer(); }
-      });
-    }
-
-    items.push({
-      label: escapeMenuLabel(t.layerWallpaper),
-      type: 'radio',
-      checked: s.layerMode === 'wallpaper',
-      click: () => setLayerMode('wallpaper')
-    });
-
-    if (isWin) {
-      items.push({ type: 'separator' });
-      items.push({
-        label: escapeMenuLabel(t.lockBrowserTab),
-        type: 'checkbox',
-        checked: s.lockPageTitle,
-        click: (item) => {
-          if (item.checked && s.layerMode === 'window' && latestLayerState.targetTitle) {
-            activeExpectedTitle = latestLayerState.targetTitle;
-          }
-          applySettingSideEffects(settingsStore.update({ lockPageTitle: item.checked }));
-        }
-      });
-
-      if (windows.length > 0) {
-        items.push({ type: 'separator' });
-        items.push({ label: escapeMenuLabel(t.chooseTargetWindow), enabled: false });
-        for (const win of windows.slice(0, 10)) {
-          const isSelected = s.layerMode === 'window' && activeTargetHwnd === win.hwnd;
-          items.push({
-            label: escapeMenuLabel((win.title || t.toastWindowFallback).slice(0, 44)),
-            type: 'radio',
-            checked: isSelected,
-            click: () => setLayerMode('window', win.hwnd, win.title)
-          });
-        }
-      }
-    }
-
-    return items;
-  }
-
-  function buildContextMenuTemplate(mediaMeta) {
-    const s = settingsStore.getAll();
-    const t = getT();
-    const meta = mediaMeta || latestMediaState || {};
-    const titleText = meta.title ? `${meta.title}${meta.artist ? ' — ' + meta.artist : ''}` : t.noMedia;
-    const sessions = Array.isArray(meta.sessions) ? meta.sessions : [];
-
-    const sessionSubmenu = [
-      {
-        label: escapeMenuLabel(t.autoSource),
-        type: 'radio',
-        checked: !s.preferredAppId,
-        click: () => {
-          const updated = settingsStore.update({ preferredAppId: null });
-          sendToBridge({ cmd: 'set_session', appId: null });
-          applySettingSideEffects(updated);
-        }
-      }
-    ];
-
-    if (sessions.length > 0) {
-      sessionSubmenu.push({ type: 'separator' });
-      for (const sess of sessions) {
-        const shortApp = (sess.appId || 'App').replace(/\.exe$/i, '');
-        const rawLabel = sess.title ? `${shortApp}: ${sess.title.slice(0, 32)}` : shortApp;
-        sessionSubmenu.push({
-          label: escapeMenuLabel(rawLabel),
-          type: 'radio',
-          checked: s.preferredAppId === sess.appId,
-          click: () => {
-            const updated = settingsStore.update({ preferredAppId: sess.appId });
-            sendToBridge({ cmd: 'set_session', appId: sess.appId });
-            applySettingSideEffects(updated);
-          }
-        });
-      }
-    }
-
-    return [
-      { label: escapeMenuLabel(titleText.slice(0, 48)), enabled: false },
-      { type: 'separator' },
-      {
-        label: escapeMenuLabel(meta.status === 'Playing' ? t.pause : t.play),
-        click: () => sendToBridge({ cmd: 'toggle' })
-      },
-      { label: escapeMenuLabel(t.nextTrack), click: () => sendToBridge({ cmd: 'next' }) },
-      { label: escapeMenuLabel(t.prevTrack), click: () => sendToBridge({ cmd: 'prev' }) },
-      { type: 'separator' },
-      {
-        label: escapeMenuLabel(t.customizeStudio),
-        accelerator: 'CmdOrCtrl+,',
-        click: () => openCustomizerWindow()
-      },
-      {
-        label: escapeMenuLabel(t.themeMenu),
-        submenu: buildThemeSubmenu(t)
-      },
-      {
-        label: escapeMenuLabel(t.layerMenu),
-        submenu: buildLayerSubmenu(t)
-      },
-      {
-        label: escapeMenuLabel(t.vinylStyle),
-        submenu: [
-          {
-            label: escapeMenuLabel(t.artPicture),
-            type: 'radio',
-            checked: s.artMode === 'picture',
-            click: () => applySettingSideEffects(settingsStore.update({ artMode: 'picture' }))
-          },
-          {
-            label: escapeMenuLabel(t.artBlend),
-            type: 'radio',
-            checked: s.artMode === 'blend',
-            click: () => applySettingSideEffects(settingsStore.update({ artMode: 'blend' }))
-          },
-          {
-            label: escapeMenuLabel(t.artClassic),
-            type: 'radio',
-            checked: s.artMode === 'classic',
-            click: () => applySettingSideEffects(settingsStore.update({ artMode: 'classic' }))
-          }
-        ]
-      },
-      {
-        label: escapeMenuLabel(t.showTonearm),
-        type: 'checkbox',
-        checked: s.showTonearm,
-        click: (item) => applySettingSideEffects(settingsStore.update({ showTonearm: item.checked }))
-      },
-      {
-        label: escapeMenuLabel(t.notifyTrackChange),
-        type: 'checkbox',
-        checked: s.showTrackToast,
-        click: (item) => applySettingSideEffects(settingsStore.update({ showTrackToast: item.checked }))
-      },
-      {
-        label: escapeMenuLabel(t.crackleMenu),
-        submenu: [
-          {
-            label: escapeMenuLabel(t.crackleOff),
-            type: 'radio',
-            checked: s.crackleLevel === 0,
-            click: () => applySettingSideEffects(settingsStore.update({ crackleLevel: 0 }))
-          },
-          {
-            label: escapeMenuLabel(t.crackleSubtle),
-            type: 'radio',
-            checked: s.crackleLevel > 0 && s.crackleLevel <= 0.22,
-            click: () => applySettingSideEffects(settingsStore.update({ crackleLevel: 0.15 }))
-          },
-          {
-            label: escapeMenuLabel(t.crackleVintage),
-            type: 'radio',
-            checked: s.crackleLevel > 0.22,
-            click: () => applySettingSideEffects(settingsStore.update({ crackleLevel: 0.38 }))
-          }
-        ]
-      },
-      {
-        label: escapeMenuLabel(t.scratchMenu),
-        submenu: [
-          {
-            label: escapeMenuLabel(t.scratchPrecise),
-            type: 'radio',
-            checked: s.scratchSensitivity <= 8,
-            click: () => applySettingSideEffects(settingsStore.update({ scratchSensitivity: 6.0 }))
-          },
-          {
-            label: escapeMenuLabel(t.scratchBalanced),
-            type: 'radio',
-            checked: s.scratchSensitivity > 8 && s.scratchSensitivity <= 18,
-            click: () => applySettingSideEffects(settingsStore.update({ scratchSensitivity: 12.0 }))
-          },
-          {
-            label: escapeMenuLabel(t.scratchFast),
-            type: 'radio',
-            checked: s.scratchSensitivity > 18,
-            click: () => applySettingSideEffects(settingsStore.update({ scratchSensitivity: 24.0 }))
-          }
-        ]
-      },
-      { type: 'separator' },
-      {
-        label: escapeMenuLabel(t.videoMenu),
-        submenu: [
-          {
-            label: escapeMenuLabel(t.chooseVideo),
-            click: () => { void pickVideoFile(); }
-          },
-          {
-            label: escapeMenuLabel(t.rotateVideo),
-            type: 'checkbox',
-            checked: s.videoRotate,
-            enabled: Boolean(s.videoPath),
-            click: (item) => applySettingSideEffects(settingsStore.update({ videoRotate: item.checked }))
-          },
-          {
-            label: escapeMenuLabel(t.removeVideo),
-            enabled: Boolean(s.videoPath),
-            click: () => applySettingSideEffects(settingsStore.update({ videoPath: null }))
-          }
-        ]
-      },
-      {
-        label: escapeMenuLabel(t.mediaSourceMenu),
-        submenu: sessionSubmenu
-      },
-      { type: 'separator' },
-      {
-        label: escapeMenuLabel(t.sizeMenu),
-        submenu: [
-          { label: escapeMenuLabel(t.sizeCompact), type: 'radio', checked: s.size <= 260, click: () => resizeWidgetKeepCenter(240) },
-          { label: escapeMenuLabel(t.sizeDefault), type: 'radio', checked: s.size > 260 && s.size <= 380, click: () => resizeWidgetKeepCenter(340) },
-          { label: escapeMenuLabel(t.sizeLarge), type: 'radio', checked: s.size > 380 && s.size <= 500, click: () => resizeWidgetKeepCenter(460) },
-          { label: escapeMenuLabel(t.sizeGiant), type: 'radio', checked: s.size > 500, click: () => resizeWidgetKeepCenter(560) }
-        ]
-      },
-      {
-        label: escapeMenuLabel(t.languageMenu),
-        submenu: buildLanguageSubmenu()
-      },
-      {
-        label: escapeMenuLabel(t.lockPosSize),
-        type: 'checkbox',
-        checked: s.pinned,
-        click: (item) => applySettingSideEffects(settingsStore.update({ pinned: item.checked }))
-      },
-      {
-        label: escapeMenuLabel(t.passThrough),
-        type: 'checkbox',
-        checked: s.clickThroughLock,
-        click: (item) => applySettingSideEffects(settingsStore.update({ clickThroughLock: item.checked }))
-      },
-      {
-        label: escapeMenuLabel(t.centerScreen),
-        click: () => centerWidget()
-      },
-      { type: 'separator' },
-      {
-        label: escapeMenuLabel(t.quit),
-        click: () => app.quit()
-      }
-    ];
   }
 
   function rebuildTrayMenu() {
     if (!tray) return;
-    const s = settingsStore.getAll();
-    const t = getT();
     const isVisible = mainWindow && !mainWindow.isDestroyed() ? mainWindow.isVisible() : true;
-
-    const menu = Menu.buildFromTemplate([
-      {
-        label: escapeMenuLabel(isVisible ? t.hideVinyl : t.showVinyl),
-        click: () => {
-          if (!mainWindow || mainWindow.isDestroyed()) return;
-          if (mainWindow.isVisible()) {
-            mainWindow.hide();
-          } else {
-            if (settingsStore.getAll().layerMode === 'window') {
-              setLayerMode('top');
-            }
-            mainWindow.show();
+    const menu = buildTrayMenu({
+      ...getSharedMenuOptions(),
+      isVisible,
+      onToggleVisibility: () => {
+        if (!mainWindow || mainWindow.isDestroyed()) return;
+        if (mainWindow.isVisible()) {
+          mainWindow.hide();
+        } else {
+          if (settingsStore.getAll().layerMode === 'window') {
+            setLayerMode('top');
           }
-          rebuildTrayMenu();
+          mainWindow.show();
         }
-      },
-      { type: 'separator' },
-      {
-        label: escapeMenuLabel(t.themeMenu),
-        submenu: buildThemeSubmenu(t)
-      },
-      {
-        label: escapeMenuLabel(t.layerMenu),
-        submenu: buildLayerSubmenu(t)
-      },
-      {
-        label: escapeMenuLabel(t.languageMenu),
-        submenu: buildLanguageSubmenu()
-      },
-      {
-        label: escapeMenuLabel(t.lockPosSize),
-        type: 'checkbox',
-        checked: s.pinned,
-        click: (item) => applySettingSideEffects(settingsStore.update({ pinned: item.checked }))
-      },
-      {
-        label: escapeMenuLabel(t.passThrough),
-        type: 'checkbox',
-        checked: s.clickThroughLock,
-        click: (item) => applySettingSideEffects(settingsStore.update({ clickThroughLock: item.checked }))
-      },
-      {
-        label: escapeMenuLabel(t.centerScreen),
-        click: () => centerWidget()
-      },
-      { type: 'separator' },
-      { label: escapeMenuLabel(t.quit), click: () => app.quit() }
-    ]);
-
+        rebuildTrayMenu();
+      }
+    });
     tray.setContextMenu(menu);
   }
 
   function createTray() {
-    const icon = getAppIcon();
+    const icon = getIcon();
     const t = getT();
     tray = new Tray(icon);
     tray.setToolTip(t.trayTooltip);
@@ -1983,21 +1261,7 @@ function startApp() {
 
     ipcMain.on('hud:bounds', (evt, bounds) => {
       if (!isMainSender(evt)) return;
-      if (!bounds || !isPlainObject(bounds)) {
-        customHudBounds = null;
-        return;
-      }
-      const { x, y, width, height } = bounds;
-      if (
-        typeof x === 'number' && Number.isFinite(x) &&
-        typeof y === 'number' && Number.isFinite(y) &&
-        typeof width === 'number' && Number.isFinite(width) && width > 0 &&
-        typeof height === 'number' && Number.isFinite(height) && height > 0
-      ) {
-        customHudBounds = { x, y, width, height };
-      } else {
-        customHudBounds = null;
-      }
+      customHudBounds = isPlainObject(bounds) ? sanitizeCustomHudBounds(bounds) : null;
     });
 
     ipcMain.handle('layer:cycle', async (evt) => {
@@ -2089,7 +1353,19 @@ function startApp() {
       isContextMenuOpen = true;
       applyIgnoreMouse(false);
       const safeMeta = isPlainObject(mediaMeta) ? mediaMeta : null;
-      const menu = Menu.buildFromTemplate(buildContextMenuTemplate(safeMeta));
+      const menu = buildContextMenu({
+        ...getSharedMenuOptions(),
+        mediaMeta: safeMeta,
+        latestMediaState,
+        onSendCommand: (cmd) => sendToBridge(cmd),
+        onSetPreferredSession: (appId) => {
+          const updated = settingsStore.update({ preferredAppId: appId });
+          sendToBridge({ cmd: 'set_session', appId });
+          applySettingSideEffects(updated);
+        },
+        onPickVideoFile: () => pickVideoFile(),
+        onResizeWidget: (size) => resizeWidgetKeepCenter(size)
+      });
       menu.popup({
         window: mainWindow,
         callback: () => {
@@ -2213,7 +1489,11 @@ function startApp() {
   app.whenReady().then(async () => {
     Menu.setApplicationMenu(null);
     settingsStore = new SettingsStore();
-    registerMediaProtocol();
+    registerMediaProtocol({
+      protocol,
+      getActiveVideoPath: () => (settingsStore ? settingsStore.getAll().videoPath : null),
+      isWin
+    });
     registerIpc();
     createWindow();
     createTray();

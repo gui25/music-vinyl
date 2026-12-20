@@ -2,12 +2,18 @@
   const NORMAL_OMEGA = (33.333 * 2 * Math.PI) / 60; // ~3.49 rad/s
   const ART_MODES = ['picture', 'blend', 'classic'];
   const FALLBACK_THEME_IDS = [
+    'gta6-vice-sunset',
+    'gta6-leonida-ocean',
+    'gta6-vice-gold',
+    'gta6-midnight-flamingo',
     'obsidian-studio',
-    'neon-tokyo',
-    'vintage-gold',
-    'sakura-mist',
-    'crystal-ice',
-    'holographic-pop'
+    'champagne-gold',
+    'arctic-glass',
+    'cyber-emerald',
+    'sakura-lofi',
+    'retro-amber',
+    'crimson-vinyl',
+    'ocean-breeze'
   ];
 
   const SVG_ICONS = {

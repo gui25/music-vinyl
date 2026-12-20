@@ -1,16 +1,39 @@
 const { execFile } = require('child_process');
 const fs = require('fs');
 const path = require('path');
+const { fileURLToPath } = require('url');
+
+const MAX_LOCAL_ART_BYTES = 5 * 1024 * 1024;
 
 function runExec(cmd, args, timeoutMs = 1500) {
   return new Promise((resolve) => {
-    execFile(cmd, args, { timeout: timeoutMs }, (err, stdout) => {
-      if (err) {
-        resolve(null);
-      } else {
-        resolve((stdout || '').trim());
+    let settled = false;
+    const finish = (value) => {
+      if (settled) return;
+      settled = true;
+      if (fallbackTimer) {
+        clearTimeout(fallbackTimer);
+        fallbackTimer = null;
       }
-    });
+      resolve(value);
+    };
+
+    let fallbackTimer = setTimeout(() => finish(null), timeoutMs + 250);
+    if (typeof fallbackTimer.unref === 'function') {
+      fallbackTimer.unref();
+    }
+
+    try {
+      execFile(cmd, args, { timeout: timeoutMs }, (err, stdout) => {
+        if (err) {
+          finish(null);
+        } else {
+          finish((stdout || '').trim());
+        }
+      });
+    } catch {
+      finish(null);
+    }
   });
 }
 
@@ -19,32 +42,82 @@ class PlatformBridge {
     this.onEvent = onEvent;
     this.platform = process.platform;
     this.timer = null;
+    this.followUpTimer = null;
     this.stopped = false;
+    this.polling = false;
+    this.pollEpoch = 0;
     this.lastDigest = '';
     this.lastArtUrl = '';
     this.cachedArtDataUri = null;
+    this.lastAppId = 'Spotify';
   }
 
   start() {
-    this.onEvent({ type: 'ready', audioPort: 0 });
-    this.poll();
-    this.timer = setInterval(() => this.poll(), 1200);
-  }
-
-  stop() {
-    this.stopped = true;
     if (this.timer) {
       clearInterval(this.timer);
       this.timer = null;
     }
+    if (this.followUpTimer) {
+      clearTimeout(this.followUpTimer);
+      this.followUpTimer = null;
+    }
+    this.stopped = false;
+    this.polling = false;
+    this.pollEpoch += 1;
+    this.onEvent({ type: 'ready', audioPort: 0 });
+    void this.poll();
+    this.timer = setInterval(() => {
+      void this.poll();
+    }, 1200);
+  }
+
+  stop() {
+    this.stopped = true;
+    this.polling = false;
+    this.pollEpoch += 1;
+    if (this.timer) {
+      clearInterval(this.timer);
+      this.timer = null;
+    }
+    if (this.followUpTimer) {
+      clearTimeout(this.followUpTimer);
+      this.followUpTimer = null;
+    }
+  }
+
+  scheduleFollowUpPoll(delayMs = 80) {
+    if (this.stopped) return;
+    if (this.followUpTimer) {
+      clearTimeout(this.followUpTimer);
+      this.followUpTimer = null;
+    }
+    this.followUpTimer = setTimeout(() => {
+      this.followUpTimer = null;
+      void this.poll();
+    }, delayMs);
+    if (typeof this.followUpTimer.unref === 'function') {
+      this.followUpTimer.unref();
+    }
   }
 
   async poll() {
-    if (this.stopped) return;
-    if (this.platform === 'darwin') {
-      await this.pollMac();
-    } else if (this.platform === 'linux') {
-      await this.pollLinux();
+    if (this.stopped || this.polling) return;
+    const epoch = this.pollEpoch;
+    this.polling = true;
+    try {
+      if (this.platform === 'darwin') {
+        await this.pollMac();
+      } else if (this.platform === 'linux') {
+        await this.pollLinux();
+      }
+    } catch (err) {
+      if (!this.stopped) {
+        console.error('[platform-bridge] Poll error:', err);
+      }
+    } finally {
+      if (this.pollEpoch === epoch) {
+        this.polling = false;
+      }
     }
   }
 
@@ -83,6 +156,7 @@ class PlatformBridge {
     `;
 
     const raw = await runExec('osascript', ['-e', script]);
+    if (this.stopped) return;
     if (!raw || raw === 'NONE') {
       this.emitIfChanged({
         type: 'media_state',
@@ -106,6 +180,9 @@ class PlatformBridge {
     const parts = raw.split('|||');
     if (parts.length < 7) return;
     const [appId, status, title, artist, album, posStr, durStr] = parts;
+    if (appId === 'Music' || appId === 'Spotify') {
+      this.lastAppId = appId;
+    }
     const positionSec = parseFloat(posStr) || 0;
     const durationSec = parseFloat(durStr) || 0;
 
@@ -133,8 +210,11 @@ class PlatformBridge {
       '--format',
       '{{playerName}}|||{{status}}|||{{title}}|||{{artist}}|||{{album}}|||{{position}}|||{{mpris:length}}|||{{mpris:artUrl}}'
     ]);
+    if (this.stopped) return;
 
     if (!raw) {
+      this.lastArtUrl = '';
+      this.cachedArtDataUri = null;
       this.emitIfChanged({
         type: 'media_state',
         hasSession: false,
@@ -162,9 +242,16 @@ class PlatformBridge {
     const durationSec = (parseFloat(lenUs) || 0) / 1e6;
 
     let thumbOut;
-    if (artUrl && artUrl !== this.lastArtUrl) {
+    if (!artUrl) {
+      if (this.lastArtUrl || this.cachedArtDataUri !== null) {
+        thumbOut = null;
+      }
+      this.lastArtUrl = '';
+      this.cachedArtDataUri = null;
+    } else if (artUrl !== this.lastArtUrl) {
       this.lastArtUrl = artUrl;
-      this.cachedArtDataUri = this.loadLocalArt(artUrl);
+      this.cachedArtDataUri = await this.loadLocalArt(artUrl);
+      if (this.stopped) return;
       thumbOut = this.cachedArtDataUri;
     }
 
@@ -191,22 +278,49 @@ class PlatformBridge {
     this.emitIfChanged(payload);
   }
 
-  loadLocalArt(artUrl) {
+  async loadLocalArt(artUrl) {
     try {
-      if (artUrl.startsWith('file://')) {
-        const filePath = decodeURIComponent(artUrl.replace('file://', ''));
-        if (fs.existsSync(filePath)) {
-          const ext = path.extname(filePath).toLowerCase();
-          const mime = ext === '.jpg' || ext === '.jpeg' ? 'image/jpeg' : 'image/png';
-          const b64 = fs.readFileSync(filePath).toString('base64');
-          return `data:${mime};base64,${b64}`;
-        }
+      if (typeof artUrl !== 'string' || !artUrl.startsWith('file://')) {
+        return null;
       }
-    } catch {}
-    return null;
+      const filePath = fileURLToPath(artUrl);
+      const stat = await fs.promises.stat(filePath);
+      if (!stat.isFile() || stat.size <= 0 || stat.size > MAX_LOCAL_ART_BYTES) {
+        return null;
+      }
+      const ext = path.extname(filePath).toLowerCase();
+      let mime;
+      switch (ext) {
+        case '.jpg':
+        case '.jpeg':
+          mime = 'image/jpeg';
+          break;
+        case '.webp':
+          mime = 'image/webp';
+          break;
+        case '.gif':
+          mime = 'image/gif';
+          break;
+        case '.bmp':
+          mime = 'image/bmp';
+          break;
+        case '.avif':
+          mime = 'image/avif';
+          break;
+        case '.png':
+        default:
+          mime = 'image/png';
+          break;
+      }
+      const buf = await fs.promises.readFile(filePath);
+      return `data:${mime};base64,${buf.toString('base64')}`;
+    } catch {
+      return null;
+    }
   }
 
   emitIfChanged(state) {
+    if (this.stopped) return;
     const digest = `${state.hasSession}|${state.appId}|${state.status}|${state.title}|${Math.round(state.positionSec || 0)}`;
     if (digest === this.lastDigest && !Object.prototype.hasOwnProperty.call(state, 'thumbnail')) {
       return;
@@ -236,12 +350,12 @@ class PlatformBridge {
           }
           break;
       }
-      setTimeout(() => void this.pollLinux(), 80);
+      this.scheduleFollowUpPoll(80);
       return;
     }
 
     if (this.platform === 'darwin') {
-      const targetApp = 'Spotify';
+      const targetApp = this.lastAppId === 'Music' ? 'Music' : 'Spotify';
       let appleCmd = '';
       switch (cmd) {
         case 'play': appleCmd = `tell application "${targetApp}" to play`; break;
@@ -261,7 +375,7 @@ class PlatformBridge {
       }
       if (appleCmd) {
         await runExec('osascript', ['-e', appleCmd]);
-        setTimeout(() => void this.pollMac(), 80);
+        this.scheduleFollowUpPoll(80);
       }
     }
   }

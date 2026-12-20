@@ -126,6 +126,15 @@ class ScratchEngine {
         return true;
       } catch (err) {
         console.error('ScratchEngine init error:', err);
+        if (this.workletNode) {
+          try { this.workletNode.disconnect(); } catch {}
+          this.workletNode = null;
+        }
+        if (this.ctx) {
+          try { this.ctx.close(); } catch {}
+          this.ctx = null;
+        }
+        this.ready = false;
         this.initPromise = null;
         return false;
       }
@@ -482,7 +491,15 @@ class ScratchEngine {
     const safeDt = Number.isFinite(dt) && dt > 0 ? Math.min(dt, 0.1) : 1 / 60;
     const attackKeep = Math.exp(-28 * safeDt);
     const releaseKeep = Math.exp(-9 * safeDt);
-    const smooth = this._vizSmooth;
+    let smooth = this._vizSmooth;
+    if (!smooth || bandCount > smooth.length) {
+      const nextSmooth = new Float32Array(bandCount);
+      if (smooth) {
+        nextSmooth.set(smooth);
+      }
+      this._vizSmooth = nextSmooth;
+      smooth = nextSmooth;
+    }
 
     if (!this.isAudioActive(150) || this._vizFilled < 64) {
       let hasEnergy = false;
@@ -552,7 +569,7 @@ class ScratchEngine {
   }
 
   playNeedleDrop() {
-    if (!this.ctx) return;
+    if (!this.ctx || this.ctx.state === 'closed') return;
     void this.ensureResumed();
     const now = this.ctx.currentTime;
 
@@ -576,7 +593,7 @@ class ScratchEngine {
   }
 
   playNeedleLift() {
-    if (!this.ctx) return;
+    if (!this.ctx || this.ctx.state === 'closed') return;
     void this.ensureResumed();
     const now = this.ctx.currentTime;
 
@@ -599,7 +616,7 @@ class ScratchEngine {
   }
 
   playTouchBrake() {
-    if (!this.ctx) return;
+    if (!this.ctx || this.ctx.state === 'closed') return;
     void this.ensureResumed();
     const now = this.ctx.currentTime;
 
@@ -620,7 +637,7 @@ class ScratchEngine {
   }
 
   playSwitchClick() {
-    if (!this.ctx) return;
+    if (!this.ctx || this.ctx.state === 'closed') return;
     void this.ensureResumed();
     const now = this.ctx.currentTime;
 
@@ -661,7 +678,7 @@ class ScratchEngine {
   }
 
   _playNoiseBurst(durationSec, centerHz, q, peakGain) {
-    if (!this.ctx) return;
+    if (!this.ctx || this.ctx.state === 'closed') return;
     const now = this.ctx.currentTime;
     const sampleCount = Math.max(64, Math.floor(this.ctx.sampleRate * durationSec));
     const buf = this.ctx.createBuffer(1, sampleCount, this.ctx.sampleRate);

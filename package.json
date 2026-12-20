@@ -12,7 +12,11 @@
     "build:mac": "node scripts/build-installer.js --mac",
     "build:linux": "node scripts/build-installer.js --linux",
     "start": "node electron/launch.js",
-    "dev": "npm run build:bridge && node electron/launch.js"
+    "dev": "npm run build:bridge && node electron/launch.js",
+    "test": "node scripts/run-tests.js",
+    "check": "node scripts/run-tests.js --syntax-only",
+    "sync:themes": "node scripts/sync-themes.js --check",
+    "sync:themes:write": "node scripts/sync-themes.js --write"
   },
   "build": {
     "appId": "com.musicvinyl.widget",
@@ -45,7 +49,7 @@
         {
           "from": "build/bridge-win",
           "to": "bridge",
-          "filter": ["**/*"]
+          "filter": ["**/*", "!**/*.pdb"]
         }
       ]
     },

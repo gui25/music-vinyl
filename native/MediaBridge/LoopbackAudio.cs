@@ -1,5 +1,8 @@
+using System.Buffers;
 using System.Buffers.Binary;
 using System.Net.Sockets;
+using System.Threading.Channels;
+using NAudio.CoreAudioApi;
 using NAudio.Wave;
 
 namespace MediaBridge;
@@ -8,6 +11,22 @@ public sealed class LoopbackAudio : IDisposable
 {
     private static readonly Guid SubtypeIeeeFloat = new("00000003-0000-0010-8000-00aa00389b71");
     private static readonly Guid SubtypePcm = new("00000001-0000-0010-8000-00aa00389b71");
+
+    private const int WriteQueueCapacity = 16;
+    private const int DeviceCheckIntervalMs = 1000;
+    private const int DeviceSwitchRetryDelayMs = 150;
+    private const int ErrorRetryDelayMs = 2000;
+
+    private const float CenterCoeff = 0.70710678f;
+    private const float SurroundCoeff = 0.70710678f;
+    private const float BackCenterCoeff = 0.5f;
+    private const float Surround71Coeff = 0.5f;
+    private const float SoftLimitKnee = 0.75f;
+
+    private const int SpeakerFrontCenter = 0x0004;
+    private const int SpeakerLowFrequency = 0x0008;
+
+    private readonly record struct AudioChunk(byte[] Buffer, int Length);
 
     private readonly int _audioPort;
     private readonly Action<object> _emit;
@@ -32,41 +51,104 @@ public sealed class LoopbackAudio : IDisposable
 
     private async Task RunLoopAsync(CancellationToken ct)
     {
+        using var enumerator = new MMDeviceEnumerator();
+
         while (!ct.IsCancellationRequested)
         {
+            MMDevice? activeDevice = null;
+            string? activeDeviceId = null;
             TcpClient? tcp = null;
             WasapiLoopbackCapture? capture = null;
+            CancellationTokenSource? sessionCts = null;
+            Channel<AudioChunk>? channel = null;
+            Task? writerTask = null;
+            Task? deviceWatchTask = null;
+            int deviceSwitched = 0;
+
             var stopSignal = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
 
             try
             {
+                (activeDevice, activeDeviceId) = TryGetDefaultRenderDevice(enumerator);
+                if (activeDevice == null)
+                {
+                    await Task.Delay(ErrorRetryDelayMs, ct).ConfigureAwait(false);
+                    continue;
+                }
+
                 tcp = new TcpClient
                 {
                     NoDelay = true
                 };
-                await tcp.ConnectAsync("127.0.0.1", _audioPort, ct);
+                await tcp.ConnectAsync("127.0.0.1", _audioPort, ct).ConfigureAwait(false);
                 var stream = tcp.GetStream();
 
-                capture = new WasapiLoopbackCapture();
+                capture = new WasapiLoopbackCapture(activeDevice);
                 var wf = capture.WaveFormat;
                 var isFloat = IsFloatFormat(wf);
                 var channels = wf.Channels;
                 var bitsPerSample = wf.BitsPerSample;
                 var bytesPerSample = bitsPerSample / 8;
                 var bytesPerFrame = wf.BlockAlign > 0 ? wf.BlockAlign : channels * bytesPerSample;
+                var channelMask = GetChannelMask(wf);
 
-                _emit(new
+                if (wf.SampleRate is < 8000 or > 192000 ||
+                    bitsPerSample is not (16 or 24 or 32) ||
+                    (isFloat && bitsPerSample != 32) ||
+                    channels <= 0 ||
+                    bytesPerFrame < channels * bytesPerSample)
                 {
-                    type = "audio_format",
-                    sampleRate = wf.SampleRate,
-                    channels = 2,
-                    sourceChannels = channels,
-                    bitsPerSample,
-                    isFloat
+                    throw new NotSupportedException(
+                        $"Unsupported loopback format: {wf.SampleRate}Hz, {channels}ch, {bitsPerSample}-bit, isFloat={isFloat}, blockAlign={wf.BlockAlign}");
+                }
+
+                sessionCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                var sessionCt = sessionCts.Token;
+
+                channel = Channel.CreateBounded<AudioChunk>(
+                    new BoundedChannelOptions(WriteQueueCapacity)
+                    {
+                        FullMode = BoundedChannelFullMode.DropOldest,
+                        SingleReader = true,
+                        SingleWriter = false
+                    },
+                    static dropped => ArrayPool<byte>.Shared.Return(dropped.Buffer));
+
+                var writerChannel = channel;
+                writerTask = Task.Run(async () =>
+                {
+                    try
+                    {
+                        await foreach (var chunk in writerChannel.Reader.ReadAllAsync(sessionCt).ConfigureAwait(false))
+                        {
+                            try
+                            {
+                                await stream.WriteAsync(chunk.Buffer.AsMemory(0, chunk.Length), sessionCt)
+                                    .ConfigureAwait(false);
+                            }
+                            finally
+                            {
+                                ArrayPool<byte>.Shared.Return(chunk.Buffer);
+                            }
+                        }
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        // Normal session shutdown.
+                    }
+                    catch
+                    {
+                        stopSignal.TrySetResult(true);
+                    }
+                    finally
+                    {
+                        while (writerChannel.Reader.TryRead(out var leftover))
+                        {
+                            ArrayPool<byte>.Shared.Return(leftover.Buffer);
+                        }
+                    }
                 });
 
-                var outScratch = Array.Empty<byte>();
-                var sendLock = new object();
                 long silentAccumFrames = 0;
                 long silentKeepAliveFrames = 0;
                 long silenceHoldThreshold = Math.Max(1, (long)(wf.SampleRate * 1.5));
@@ -74,7 +156,7 @@ public sealed class LoopbackAudio : IDisposable
 
                 capture.DataAvailable += (_, args) =>
                 {
-                    if (args.BytesRecorded <= 0 || ct.IsCancellationRequested || bytesPerFrame <= 0)
+                    if (args.BytesRecorded <= 0 || sessionCt.IsCancellationRequested || bytesPerFrame <= 0)
                     {
                         return;
                     }
@@ -86,48 +168,49 @@ public sealed class LoopbackAudio : IDisposable
                     }
 
                     int neededBytes = frameCount * 4; // 2 channels * Int16 (2 bytes)
-                    if (outScratch.Length < neededBytes)
+                    byte[] outBuf = ArrayPool<byte>.Shared.Rent(neededBytes);
+                    bool transferred = false;
+                    try
                     {
-                        outScratch = new byte[neededBytes];
-                    }
+                        int maxAbs = ConvertToStereoInt16(
+                            args.Buffer,
+                            frameCount,
+                            channels,
+                            bitsPerSample,
+                            bytesPerFrame,
+                            isFloat,
+                            channelMask,
+                            outBuf);
 
-                    int maxAbs = ConvertToStereoInt16(
-                        args.Buffer,
-                        frameCount,
-                        channels,
-                        bitsPerSample,
-                        bytesPerFrame,
-                        isFloat,
-                        outScratch);
-
-                    if (maxAbs == 0)
-                    {
-                        silentAccumFrames += frameCount;
-                        if (silentAccumFrames > silenceHoldThreshold)
+                        if (maxAbs == 0)
                         {
-                            silentKeepAliveFrames += frameCount;
-                            if (silentKeepAliveFrames < keepAliveInterval)
+                            silentAccumFrames += frameCount;
+                            if (silentAccumFrames > silenceHoldThreshold)
                             {
-                                return;
+                                silentKeepAliveFrames += frameCount;
+                                if (silentKeepAliveFrames < keepAliveInterval)
+                                {
+                                    return;
+                                }
+                                silentKeepAliveFrames = 0;
                             }
+                        }
+                        else
+                        {
+                            silentAccumFrames = 0;
                             silentKeepAliveFrames = 0;
                         }
-                    }
-                    else
-                    {
-                        silentAccumFrames = 0;
-                        silentKeepAliveFrames = 0;
-                    }
 
-                    lock (sendLock)
-                    {
-                        try
+                        if (writerChannel.Writer.TryWrite(new AudioChunk(outBuf, neededBytes)))
                         {
-                            stream.Write(outScratch, 0, neededBytes);
+                            transferred = true;
                         }
-                        catch
+                    }
+                    finally
+                    {
+                        if (!transferred)
                         {
-                            stopSignal.TrySetResult(true);
+                            ArrayPool<byte>.Shared.Return(outBuf);
                         }
                     }
                 };
@@ -148,8 +231,43 @@ public sealed class LoopbackAudio : IDisposable
 
                 capture.StartRecording();
 
+                _emit(new
+                {
+                    type = "audio_format",
+                    sampleRate = wf.SampleRate,
+                    channels = 2,
+                    sourceChannels = channels,
+                    bitsPerSample,
+                    isFloat
+                });
+
+                var capturedDeviceId = activeDeviceId;
+                deviceWatchTask = Task.Run(async () =>
+                {
+                    using var watchEnumerator = new MMDeviceEnumerator();
+                    using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(DeviceCheckIntervalMs));
+                    try
+                    {
+                        while (await timer.WaitForNextTickAsync(sessionCt).ConfigureAwait(false))
+                        {
+                            var currentId = GetDefaultRenderDeviceId(watchEnumerator);
+                            if (!string.IsNullOrEmpty(currentId) &&
+                                !string.Equals(currentId, capturedDeviceId, StringComparison.OrdinalIgnoreCase))
+                            {
+                                Interlocked.Exchange(ref deviceSwitched, 1);
+                                stopSignal.TrySetResult(true);
+                                break;
+                            }
+                        }
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        // Normal session shutdown.
+                    }
+                });
+
                 using var reg = ct.Register(() => stopSignal.TrySetResult(true));
-                await stopSignal.Task;
+                await stopSignal.Task.ConfigureAwait(false);
             }
             catch (OperationCanceledException)
             {
@@ -166,19 +284,56 @@ public sealed class LoopbackAudio : IDisposable
             }
             finally
             {
+                channel?.Writer.TryComplete();
+                sessionCts?.Cancel();
+
                 if (capture != null)
                 {
                     try { capture.StopRecording(); } catch { }
-                    capture.Dispose();
+                    try { capture.Dispose(); } catch { }
                 }
+
                 tcp?.Dispose();
+
+                if (deviceWatchTask != null)
+                {
+                    try { await deviceWatchTask.ConfigureAwait(false); } catch { }
+                }
+
+                if (writerTask != null)
+                {
+                    try { await writerTask.ConfigureAwait(false); } catch { }
+                }
+
+                if (channel != null)
+                {
+                    while (channel.Reader.TryRead(out var leftover))
+                    {
+                        ArrayPool<byte>.Shared.Return(leftover.Buffer);
+                    }
+                }
+
+                activeDevice?.Dispose();
+                sessionCts?.Dispose();
             }
 
             if (!ct.IsCancellationRequested)
             {
+                bool switched = Volatile.Read(ref deviceSwitched) != 0;
+                if (!switched && activeDeviceId != null)
+                {
+                    var currentId = GetDefaultRenderDeviceId(enumerator);
+                    if (!string.IsNullOrEmpty(currentId) &&
+                        !string.Equals(currentId, activeDeviceId, StringComparison.OrdinalIgnoreCase))
+                    {
+                        switched = true;
+                    }
+                }
+
                 try
                 {
-                    await Task.Delay(2000, ct);
+                    int delayMs = switched ? DeviceSwitchRetryDelayMs : ErrorRetryDelayMs;
+                    await Task.Delay(delayMs, ct).ConfigureAwait(false);
                 }
                 catch (OperationCanceledException)
                 {
@@ -188,18 +343,86 @@ public sealed class LoopbackAudio : IDisposable
         }
     }
 
+    private static (MMDevice? Device, string? Id) TryGetDefaultRenderDevice(MMDeviceEnumerator enumerator)
+    {
+        try
+        {
+            var device = enumerator.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia);
+            return (device, device.ID);
+        }
+        catch
+        {
+            try
+            {
+                var device = enumerator.GetDefaultAudioEndpoint(DataFlow.Render, Role.Console);
+                return (device, device.ID);
+            }
+            catch
+            {
+                return (null, null);
+            }
+        }
+    }
+
+    private static string? GetDefaultRenderDeviceId(MMDeviceEnumerator enumerator)
+    {
+        try
+        {
+            using var device = enumerator.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia);
+            return device.ID;
+        }
+        catch
+        {
+            try
+            {
+                using var device = enumerator.GetDefaultAudioEndpoint(DataFlow.Render, Role.Console);
+                return device.ID;
+            }
+            catch
+            {
+                return null;
+            }
+        }
+    }
+
+    private static int GetChannelMask(WaveFormat wf)
+    {
+        if (wf is not WaveFormatExtensible ext)
+        {
+            return 0;
+        }
+
+        // NAudio's WaveFormat.Serialize writes a 4-byte length prefix before the 40-byte
+        // WAVEFORMATEXTENSIBLE header, placing dwChannelMask at offset 24.
+        using var ms = new MemoryStream(44);
+        using var bw = new BinaryWriter(ms);
+        ext.Serialize(bw);
+        if (ms.Length >= 44 && ms.TryGetBuffer(out var seg) && seg.Array != null)
+        {
+            return BinaryPrimitives.ReadInt32LittleEndian(seg.Array.AsSpan(seg.Offset + 24, 4));
+        }
+        return 0;
+    }
+
     private static bool IsFloatFormat(WaveFormat wf)
     {
         if (wf.Encoding == WaveFormatEncoding.IeeeFloat)
         {
             return true;
         }
+        if (wf.Encoding == WaveFormatEncoding.Pcm)
+        {
+            return false;
+        }
         if (wf is WaveFormatExtensible ext)
         {
             if (ext.SubFormat == SubtypeIeeeFloat) return true;
             if (ext.SubFormat == SubtypePcm) return false;
+            throw new NotSupportedException(
+                $"Unsupported WaveFormatExtensible subtype: {ext.SubFormat} ({wf.BitsPerSample}-bit)");
         }
-        return wf.BitsPerSample == 32;
+        throw new NotSupportedException(
+            $"Unsupported loopback encoding: {wf.Encoding} ({wf.BitsPerSample}-bit)");
     }
 
     private static int ConvertToStereoInt16(
@@ -209,9 +432,13 @@ public sealed class LoopbackAudio : IDisposable
         int bitsPerSample,
         int bytesPerFrame,
         bool isFloat,
+        int channelMask,
         byte[] dst)
     {
         int bytesPerSample = bitsPerSample / 8;
+        bool hasLfeWithoutCenter =
+            (channelMask & SpeakerLowFrequency) != 0 &&
+            (channelMask & SpeakerFrontCenter) == 0;
         int maxAbs = 0;
 
         for (int f = 0; f < frameCount; f++)
@@ -232,25 +459,110 @@ public sealed class LoopbackAudio : IDisposable
             }
             else
             {
-                // Safe stereo downmix for 4/5.1/7.1 surround devices:
-                // L/R get full weight, Center (ch 2) gets 0.707 to both, surrounds (ch 4+) get 0.5
+                // Standard surround downmix with linked stereo C1 soft-knee limiting to preserve
+                // stereo imaging and unity gain while preventing clipping when surround channels sum.
                 float fl = ReadNormalizedSample(src, frameOffset, bitsPerSample, isFloat);
                 float fr = ReadNormalizedSample(src, frameOffset + bytesPerSample, bitsPerSample, isFloat);
-                float fc = channels > 2
-                    ? ReadNormalizedSample(src, frameOffset + 2 * bytesPerSample, bitsPerSample, isFloat) * 0.707f
-                    : 0f;
 
-                float sl = 0f;
-                float sr = 0f;
-                for (int ch = 4; ch < channels; ch++)
+                if (channels == 3)
                 {
-                    float s = ReadNormalizedSample(src, frameOffset + ch * bytesPerSample, bitsPerSample, isFloat) * 0.5f;
-                    if ((ch & 1) == 0) sl += s;
-                    else sr += s;
+                    if (hasLfeWithoutCenter)
+                    {
+                        // 2.1: FL, FR, LFE (omitted per ITU-R BS.775)
+                        left = fl;
+                        right = fr;
+                    }
+                    else
+                    {
+                        // 3.0: FL, FR, FC
+                        float fc = ReadNormalizedSample(src, frameOffset + 2 * bytesPerSample, bitsPerSample, isFloat) * CenterCoeff;
+                        left = fl + fc;
+                        right = fr + fc;
+                        SoftLimitStereo(ref left, ref right);
+                    }
                 }
-
-                left = fl + fc + sl;
-                right = fr + fc + sr;
+                else if (channels == 4)
+                {
+                    // Quad: FL, FR, BL, BR
+                    float bl = ReadNormalizedSample(src, frameOffset + 2 * bytesPerSample, bitsPerSample, isFloat) * SurroundCoeff;
+                    float br = ReadNormalizedSample(src, frameOffset + 3 * bytesPerSample, bitsPerSample, isFloat) * SurroundCoeff;
+                    left = fl + bl;
+                    right = fr + br;
+                    SoftLimitStereo(ref left, ref right);
+                }
+                else if (channels == 5)
+                {
+                    if (hasLfeWithoutCenter)
+                    {
+                        // 4.1: FL, FR, LFE (omitted), BL/SL, BR/SR
+                        float bl = ReadNormalizedSample(src, frameOffset + 3 * bytesPerSample, bitsPerSample, isFloat) * SurroundCoeff;
+                        float br = ReadNormalizedSample(src, frameOffset + 4 * bytesPerSample, bitsPerSample, isFloat) * SurroundCoeff;
+                        left = fl + bl;
+                        right = fr + br;
+                    }
+                    else
+                    {
+                        // 5.0: FL, FR, FC, BL, BR
+                        float fc = ReadNormalizedSample(src, frameOffset + 2 * bytesPerSample, bitsPerSample, isFloat) * CenterCoeff;
+                        float bl = ReadNormalizedSample(src, frameOffset + 3 * bytesPerSample, bitsPerSample, isFloat) * SurroundCoeff;
+                        float br = ReadNormalizedSample(src, frameOffset + 4 * bytesPerSample, bitsPerSample, isFloat) * SurroundCoeff;
+                        left = fl + fc + bl;
+                        right = fr + fc + br;
+                    }
+                    SoftLimitStereo(ref left, ref right);
+                }
+                else if (channels == 6)
+                {
+                    // 5.1: FL, FR, FC, LFE (omitted per ITU-R BS.775), BL, BR
+                    float fc = ReadNormalizedSample(src, frameOffset + 2 * bytesPerSample, bitsPerSample, isFloat) * CenterCoeff;
+                    float bl = ReadNormalizedSample(src, frameOffset + 4 * bytesPerSample, bitsPerSample, isFloat) * SurroundCoeff;
+                    float br = ReadNormalizedSample(src, frameOffset + 5 * bytesPerSample, bitsPerSample, isFloat) * SurroundCoeff;
+                    left = fl + fc + bl;
+                    right = fr + fc + br;
+                    SoftLimitStereo(ref left, ref right);
+                }
+                else if (channels == 7)
+                {
+                    // 6.1: FL, FR, FC, LFE (omitted), BC, SL, SR
+                    float fc = ReadNormalizedSample(src, frameOffset + 2 * bytesPerSample, bitsPerSample, isFloat) * CenterCoeff;
+                    float bc = ReadNormalizedSample(src, frameOffset + 4 * bytesPerSample, bitsPerSample, isFloat) * BackCenterCoeff;
+                    float sl = ReadNormalizedSample(src, frameOffset + 5 * bytesPerSample, bitsPerSample, isFloat) * SurroundCoeff;
+                    float sr = ReadNormalizedSample(src, frameOffset + 6 * bytesPerSample, bitsPerSample, isFloat) * SurroundCoeff;
+                    left = fl + fc + bc + sl;
+                    right = fr + fc + bc + sr;
+                    SoftLimitStereo(ref left, ref right);
+                }
+                else if (channels == 8)
+                {
+                    // 7.1: FL, FR, FC, LFE (omitted), BL, BR, SL, SR
+                    // Pair weight 0.5 yields equal power per side: sqrt(0.5^2 + 0.5^2) ≈ 0.7071
+                    float fc = ReadNormalizedSample(src, frameOffset + 2 * bytesPerSample, bitsPerSample, isFloat) * CenterCoeff;
+                    float bl = ReadNormalizedSample(src, frameOffset + 4 * bytesPerSample, bitsPerSample, isFloat) * Surround71Coeff;
+                    float br = ReadNormalizedSample(src, frameOffset + 5 * bytesPerSample, bitsPerSample, isFloat) * Surround71Coeff;
+                    float sl = ReadNormalizedSample(src, frameOffset + 6 * bytesPerSample, bitsPerSample, isFloat) * Surround71Coeff;
+                    float sr = ReadNormalizedSample(src, frameOffset + 7 * bytesPerSample, bitsPerSample, isFloat) * Surround71Coeff;
+                    left = fl + fc + bl + sl;
+                    right = fr + fc + br + sr;
+                    SoftLimitStereo(ref left, ref right);
+                }
+                else
+                {
+                    // >8ch: FL, FR, FC, LFE (omitted), remaining interleaved L/R with equal-power scaling
+                    float fc = ReadNormalizedSample(src, frameOffset + 2 * bytesPerSample, bitsPerSample, isFloat) * CenterCoeff;
+                    int extraCount = channels - 4;
+                    float extraWeight = 1f / MathF.Sqrt(extraCount);
+                    float sl = 0f;
+                    float sr = 0f;
+                    for (int ch = 4; ch < channels; ch++)
+                    {
+                        float s = ReadNormalizedSample(src, frameOffset + ch * bytesPerSample, bitsPerSample, isFloat) * extraWeight;
+                        if ((ch & 1) == 0) sl += s;
+                        else sr += s;
+                    }
+                    left = fl + fc + sl;
+                    right = fr + fc + sr;
+                    SoftLimitStereo(ref left, ref right);
+                }
             }
 
             short l16 = FloatToInt16(left);
@@ -267,6 +579,21 @@ public sealed class LoopbackAudio : IDisposable
         }
 
         return maxAbs;
+    }
+
+    private static void SoftLimitStereo(ref float left, ref float right)
+    {
+        if (!float.IsFinite(left)) left = 0f;
+        if (!float.IsFinite(right)) right = 0f;
+
+        float peak = MathF.Max(MathF.Abs(left), MathF.Abs(right));
+        if (peak <= SoftLimitKnee) return;
+
+        const float range = 1f - SoftLimitKnee;
+        float limitedPeak = SoftLimitKnee + range * MathF.Tanh((peak - SoftLimitKnee) / range);
+        float gain = limitedPeak / peak;
+        left *= gain;
+        right *= gain;
     }
 
     private static float ReadNormalizedSample(byte[] src, int offset, int bitsPerSample, bool isFloat)
@@ -293,6 +620,7 @@ public sealed class LoopbackAudio : IDisposable
 
     private static short FloatToInt16(float sample)
     {
+        if (!float.IsFinite(sample)) return 0;
         if (sample >= 1f) return short.MaxValue;
         if (sample <= -1f) return short.MinValue;
         return (short)(sample * 32767f);
@@ -305,12 +633,15 @@ public sealed class LoopbackAudio : IDisposable
         _cts.Cancel();
         try
         {
-            _runnerTask?.Wait(500);
+            _runnerTask?.Wait(1000);
         }
         catch
         {
             // Ignore shutdown wait errors.
         }
-        _cts.Dispose();
+        if (_runnerTask == null || _runnerTask.IsCompleted)
+        {
+            _cts.Dispose();
+        }
     }
 }

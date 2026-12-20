@@ -36,6 +36,7 @@ class VinylScratchProcessor extends AudioWorkletProcessor {
 
     // Ambient crackle state
     this.crackleEnv = 0;
+    this.crackleSign = 1;
     this.crackleLp = 0;
     this.crackleHp = 0;
 
@@ -71,7 +72,9 @@ class VinylScratchProcessor extends AudioWorkletProcessor {
           this.readPos = (this.writePos - 1 + this.bufferFrames) % this.bufferFrames;
           this.relOffset = 0;
           this.targetRate = 0;
-          this.currentRate = 0;
+          if (this.scratchEnv <= 0.0005) {
+            this.currentRate = 0;
+          }
           this.grainLength = Math.min(
             Math.floor(this.sourceSampleRate * 0.85),
             this.filledFrames
@@ -242,12 +245,13 @@ class VinylScratchProcessor extends AudioWorkletProcessor {
     const modeFade = 1 / Math.max(1, sr * 0.008);
 
     // Sample-rate-correct pink noise & crackle filter coefficients
+    const sqrtRefScale = Math.sqrt(refScale);
     const pinkP0 = Math.pow(0.997, refScale);
     const pinkP1 = Math.pow(0.985, refScale);
     const pinkP2 = Math.pow(0.950, refScale);
-    const pinkG0 = 0.029 * refScale;
-    const pinkG1 = 0.032 * refScale;
-    const pinkG2 = 0.048 * refScale;
+    const pinkG0 = 0.029 * sqrtRefScale;
+    const pinkG1 = 0.032 * sqrtRefScale;
+    const pinkG2 = 0.048 * sqrtRefScale;
 
     const crackleProb = 0.00045 * refScale * (0.5 + this.crackleLevel * 2.5);
     const crackleDecay = Math.pow(0.86, refScale);
@@ -340,6 +344,12 @@ class VinylScratchProcessor extends AudioWorkletProcessor {
 
             grnL = this.readHermite(this.bufL, posA) * winA + this.readHermite(this.bufL, posB) * winB;
             grnR = this.readHermite(this.bufR, posA) * winA + this.readHermite(this.bufR, posB) * winB;
+
+            // Keep readPos synchronized with grain A while fully in grain mode
+            // so exiting grain mode into reverse never jumps to a drifted offset.
+            if (this.grainMix >= 0.9995) {
+              this.readPos = this.wrapPos(baseStart + pA * gLen);
+            }
           }
 
           const gMix = this.grainMix;
@@ -378,10 +388,11 @@ class VinylScratchProcessor extends AudioWorkletProcessor {
         const rnd01 = this.nextRandom() + 0.5;
         if (rnd01 < crackleProb) {
           this.crackleEnv = (0.35 + (this.nextRandom() + 0.5) * 0.65) * this.crackleLevel * 0.18;
+          this.crackleSign = this.nextRandom() >= 0 ? 1 : -1;
         }
         this.crackleEnv *= crackleDecay;
         const dustNoise = this.nextRandom() * this.crackleLevel * 0.012;
-        const rawCrackle = this.crackleEnv * (this.nextRandom() > 0 ? 1 : -1) + dustNoise;
+        const rawCrackle = this.crackleEnv * this.crackleSign + dustNoise;
 
         this.crackleLp += crackleLpAlpha * (rawCrackle - this.crackleLp);
         const hp = rawCrackle - this.crackleLp;
