@@ -953,7 +953,7 @@ function startApp() {
       } else {
         mainWindow.setIgnoreMouseEvents(val, { forward: true });
       }
-      sendEnsureFrameless();
+      // Do NOT call sendEnsureFrameless() here — toggling WS_EX_TRANSPARENT must not trigger DWM SwpFrameChanged/white bars
     }
   }
 
@@ -1064,7 +1064,6 @@ function startApp() {
       maximizable: false,
       minimizable: false,
       fullscreenable: false,
-      focusable: false,
       autoHideMenuBar: true,
       skipTaskbar: true,
       title: '',
@@ -1237,9 +1236,11 @@ function startApp() {
     rebuildTrayMenu();
   }
 
-  function applySettingSideEffects(updated, { skipBroadcast = false } = {}) {
+  function applySettingSideEffects(updated, { skipBroadcast = false, syncLayer = false } = {}) {
     if (mainWindow && !mainWindow.isDestroyed()) {
-      syncLayerWithBridge();
+      if (syncLayer) {
+        syncLayerWithBridge();
+      }
       if (updated.clickThroughLock) {
         applyIgnoreMouse(true);
       }
@@ -1324,10 +1325,11 @@ function startApp() {
       }
     }
 
+    const shouldSyncLayer = Object.prototype.hasOwnProperty.call(clean, 'lockPageTitle');
     if (nextLayerMode && nextLayerMode !== updated.layerMode) {
       updated = setLayerMode(nextLayerMode, null, null, sideEffectOpts);
     } else if (Object.keys(clean).length > 0) {
-      applySettingSideEffects(updated, sideEffectOpts);
+      applySettingSideEffects(updated, { ...sideEffectOpts, syncLayer: shouldSyncLayer });
     }
 
     if (willChangeLanguage) {
@@ -1845,6 +1847,10 @@ function startApp() {
     ipcMain.on('customizer:preview', (evt, partial) => {
       if (!isCustomizerSender(evt)) return;
       if (!isPlainObject(partial)) return;
+      // Support live widget resize directly while dragging the Size slider in Vinyl Studio
+      if (typeof partial.size === 'number' && Number.isFinite(partial.size)) {
+        resizeWidgetKeepCenter(partial.size, { skipBroadcast: true });
+      }
       const cleanVisual = sanitizePartial(partial, { allowlist: ALLOWED_VISUAL_KEYS });
       if (Object.keys(cleanVisual).length === 0) return;
       // Zero disk write: send live preview patch directly to mainWindow
@@ -1853,7 +1859,7 @@ function startApp() {
 
     ipcMain.handle('customizer:commit', (evt, partial) => {
       if (!isCustomizerSender(evt)) return null;
-      return commitSettings(partial);
+      return commitSettings(partial, { allowSizeWhenPinned: true });
     });
 
     ipcMain.handle('customizer:apply-theme', (evt, themeId) => {

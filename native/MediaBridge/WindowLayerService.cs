@@ -189,7 +189,7 @@ public sealed class WindowLayerService : IDisposable
                 _dwmConfiguredHwnd = IntPtr.Zero;
             }
 
-            // Always behave as a true non-activating desktop widget (never steals focus / Alt-Tab / taskbar)
+            // Keep WS_EX_TOOLWINDOW (hidden from Alt+Tab/taskbar) without breaking clicks in top/window mode
             EnsureWidgetExStyles(hwnd);
 
             if (_dwmConfiguredHwnd != hwnd)
@@ -476,7 +476,7 @@ public sealed class WindowLayerService : IDisposable
 
             if (mode == "top")
             {
-                SetNoActivate(vh, true);
+                SetNoActivate(vh, false);
                 if (!IsWindowVisible(vh))
                 {
                     ShowWindow(vh, SwShowNoActivate);
@@ -499,7 +499,7 @@ public sealed class WindowLayerService : IDisposable
             }
 
             // mode == "window"
-            SetNoActivate(vh, true);
+            SetNoActivate(vh, false);
 
             if (th == IntPtr.Zero || !IsWindow(th))
             {
@@ -682,7 +682,7 @@ public sealed class WindowLayerService : IDisposable
     private static void EnsureWidgetExStyles(IntPtr hwnd)
     {
         long ex = GetWindowLongPtr(hwnd, GwlExStyle).ToInt64();
-        long desired = (ex | WsExToolWindow | WsExNoActivate) & ~WsExAppWindow;
+        long desired = (ex | WsExToolWindow) & ~WsExAppWindow;
         if (desired != ex)
         {
             SetWindowLongPtr(hwnd, GwlExStyle, new IntPtr(desired));
@@ -694,7 +694,7 @@ public sealed class WindowLayerService : IDisposable
         long ex = GetWindowLongPtr(hwnd, GwlExStyle).ToInt64();
         long desired = enable
             ? (ex | WsExNoActivate | WsExToolWindow) & ~WsExAppWindow
-            : (ex & ~WsExNoActivate);
+            : (ex | WsExToolWindow) & ~(WsExNoActivate | WsExAppWindow);
         if (desired != ex)
         {
             SetWindowLongPtr(hwnd, GwlExStyle, new IntPtr(desired));

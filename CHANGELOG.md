@@ -4,6 +4,15 @@ All notable changes to **Music Vinyl** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), mapped to the repository's version tags and development cycles.
 
+## [1.0.3] — 2026-12-20
+
+### Fixed
+- **Restored Full Disc Interactivity (`electron/main.js`, `native/MediaBridge/WindowLayerService.cs`)**: removed `focusable: false` and kept `WS_EX_NOACTIVATE` scoped to `wallpaper` mode only while preserving `WS_EX_TOOLWINDOW` (and clearing `WS_EX_APPWINDOW`) across all modes, keeping clicks, drags, scratching, shortcuts, and our custom non-activating glass context menu fully responsive.
+- **Stopped White-Bar DWM Redraws on Pass-Through / Option Toggles (`electron/main.js`)**: removed `sendEnsureFrameless()` from `applyIgnoreMouse()` and scoped `syncLayerWithBridge()` inside `applySettingSideEffects()` to layer changes only.
+- **Live Size Slider in Vinyl Studio (`electron/main.js`)**: handled `size` directly inside `customizer:preview` (with `allowSizeWhenPinned: true` on commit) so dragging `#slider-size` resizes the disc in real time.
+
+---
+
 ## [1.0.2] — 2026-12-20
 
 ### Fixed
