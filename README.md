@@ -6,15 +6,39 @@
 
 **A frameless, transparent floating turntable widget with live OS media sync, real-time audio scratching, and a customizable neon-glossy Vinyl Studio.**
 
+[![CI](https://img.shields.io/github/actions/workflow/status/gui25/music-vinyl/ci.yml?style=flat-square&label=CI)](https://github.com/gui25/music-vinyl/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/gui25/music-vinyl?style=flat-square&color=ea027b)](https://github.com/gui25/music-vinyl/releases/latest)
+[![License: MIT](https://img.shields.io/badge/License-MIT-10e88a?style=flat-square)](LICENSE)
 ![Electron](https://img.shields.io/badge/Electron-35-47848F?style=flat-square&logo=electron&logoColor=white)
 ![.NET 9](https://img.shields.io/badge/.NET-9.0-512BD4?style=flat-square&logo=dotnet&logoColor=white)
-![Themes](https://img.shields.io/badge/Themes-12%20Curated-ea027b?style=flat-square)
 ![Tests](https://img.shields.io/badge/Tests-9%20Suites-10e88a?style=flat-square)
 ![Cross-OS](https://img.shields.io/badge/OS-Windows%20%7C%20macOS%20%7C%20Linux-50b9de?style=flat-square)
 
-[Quick Start](#quick-start) · [Highlights](#highlights) · [Themes](#12-curated-themes) · [Shortcuts](#keyboard-shortcuts) · [Architecture](#architecture) · [Security](SECURITY.md)
+[Download](https://github.com/gui25/music-vinyl/releases/latest) · [Quick Start](#quick-start) · [Gallery](#theme-gallery) · [Vinyl Studio](#vinyl-studio) · [Shortcuts](#keyboard-shortcuts) · [Architecture](#architecture) · [Security](SECURITY.md)
+
+<br />
+
+<img src="docs/assets/hero-showcase.png" width="100%" alt="Music Vinyl floating transparent turntable screenshot" />
 
 </div>
+
+---
+
+## Theme Gallery
+
+Real captures rendered directly from the app across 8 of the 12 built-in themes (plus `Custom` and shareable `VINYL1:` codes):
+
+<p align="center">
+  <img src="docs/assets/themes-gallery.png" width="100%" alt="Music Vinyl theme gallery showing 8 real renderer captures" />
+</p>
+
+## Vinyl Studio
+
+Press **`Ctrl+,`** (or right-click → **Customize / Themes…**) to tweak colors, vinyl materials, tonearm finishes, LED visualizers, glow intensity, OBS Clean Mode, saved presets, and `VINYL1:` share codes in real time without touching disk until you commit.
+
+<p align="center">
+  <img src="docs/assets/studio-showcase.png" width="100%" alt="Music Vinyl floating widget alongside the live Vinyl Studio customizer window" />
+</p>
 
 ---
 

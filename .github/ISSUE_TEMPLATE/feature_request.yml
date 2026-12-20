@@ -1,0 +1,21 @@
+name: Feature Request
+description: Suggest a new feature, theme, or improvement for Music Vinyl
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: Idea summary
+      description: What would you like Music Vinyl to do?
+    validations:
+      required: true
+  - type: textarea
+    id: motivation
+    attributes:
+      label: Why would this be useful?
+      description: Describe the use case or visual/audio improvement.
+  - type: textarea
+    id: theme_code
+    attributes:
+      label: Optional VINYL1 theme code
+      placeholder: "VINYL1:..."

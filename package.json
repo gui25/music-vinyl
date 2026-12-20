@@ -3,6 +3,28 @@
   "version": "1.0.0",
   "private": true,
   "description": "Floating aesthetic transparent vinyl widget with live SMTC artwork/controls, real-time audio scratching, and video-in-vinyl support.",
+  "author": "gui25",
+  "license": "MIT",
+  "homepage": "https://github.com/gui25/music-vinyl#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/gui25/music-vinyl.git"
+  },
+  "bugs": {
+    "url": "https://github.com/gui25/music-vinyl/issues"
+  },
+  "keywords": [
+    "electron",
+    "vinyl",
+    "turntable",
+    "music-player",
+    "desktop-widget",
+    "audio-worklet",
+    "visualizer",
+    "smtc",
+    "mpris",
+    "obs-overlay"
+  ],
   "main": "electron/main.js",
   "scripts": {
     "build:bridge": "dotnet build native/MediaBridge/MediaBridge.csproj -c Release",
