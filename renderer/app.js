@@ -1757,6 +1757,13 @@
     resetHoverAndCursor();
   });
 
+  // Prevent Alt+Drag from triggering OS/window menu bars on release
+  window.addEventListener('keyup', (e) => {
+    if (e.key === 'Alt' && isDraggingWindow) {
+      e.preventDefault();
+    }
+  });
+
   window.addEventListener('wheel', (e) => {
     if (!e.ctrlKey || settings.pinned || settings.clickThroughLock) return;
     e.preventDefault();

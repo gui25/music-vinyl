@@ -4,6 +4,22 @@ All notable changes to **Music Vinyl** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), mapped to the repository's version tags and development cycles.
 
+## [1.0.1] — 2026-12-20
+
+### Fixed
+- **120 Hz Locked Dragging & Mixed-DPI Stability (`electron/main.js`)**: fixed missing `getWindowDimensions`/`ensureOnScreen` imports, replaced `setPosition` with fixed-size `setBounds` to prevent `+1px`/move width growth on 150% DPI Windows monitors, and added an 8 ms main-process cursor-polling loop for 1:1 cursor-locked dragging.
+- **Instant Live Studio Preview (`renderer/app.js`, `renderer/vinyl-renderer.js`)**: wired all flat visual settings (`vinylMaterial`, `tonearmFinish`, `visualizerMode`, `glowIntensity`, `customAccent`, `customSecondary`, `spindleStyle`, `badgeStyle`, `showProgressRing`, `showVinylParticles`) into `resolveVinylTheme` with immediate redraw on preview.
+- **Unclipped Glow & Disc-Anchored Controls (`renderer/vinyl-renderer.js`, `renderer/styles.css`, `renderer/app.js`)**: clamped backdrop glow radius strictly inside canvas bounds to eliminate top/left clipping, and anchored `#mini-hud` and `#seek-badge` directly to the vinyl disc rim across all sizes and `platterScale` values.
+- **Windows 11 DWM Blur Hardening (`electron/main.js`, `renderer/app.js`)**: added explicit `backgroundColor: '#00000000'`, removed redundant `SetWindowPos`/DWM redraws on `blur`/`focus`, and suppressed accidental `Alt` menu activation during `Alt+Drag`.
+
+### Changed
+- **English Defaults (`renderer/*`, `native/MediaBridge/WindowLayerService.cs`)**: switched remaining HTML/fallback/window labels to English defaults (`pt-BR` remains intact in `electron/i18n.js`).
+
+### Removed
+- **Legacy `.bat` launchers**: removed `Iniciar Vinyl.bat` and `Gerar Instalador.bat` in favor of standard `npm` scripts and GitHub Releases.
+
+---
+
 ## [Unreleased] — Cycle 3
 
 ### Added
